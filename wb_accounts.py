@@ -307,6 +307,9 @@ RESOURCE_SUMMARY_PATH = "/billing/meter/get-user-resource-summary"
 RESOURCE_FREE_PACKAGES_PATH = "/billing/meter/get-user-resource-free-packages"
 RESOURCE_PAID_PACKAGES_PATH = "/billing/meter/get-user-resource-paid-packages"
 CHECKIN_STATUS_PATH = "/v2/billing/meter/checkin-activity-status"
+#: 国际版旧签到状态路径：2026-12 活动改版后状态接口迁到带 /v2 的上面那条，
+#: 旧路径可能 404；保留作兜底（见 _intl_checkin_status）。
+CHECKIN_STATUS_LEGACY_PATH = "/billing/meter/checkin-activity-status"
 ENTERPRISE_USAGE_PATH = "/billing/meter/get-enterprise-user-usage"
 #: 静态 API Key 上企业用量走 /v2 前缀（实测）：不带 /v2 的同一路径被 APISIX
 #: 直接回 401 的 HTML 页，带 /v2 才进业务层。OAuth 账号维持原路径不动——
@@ -363,6 +366,129 @@ USER_AGENT = REALM_CONFIGS['intl']['chat_ua']
 CHECKIN_PENDING_HINTS = ("处理中", "请勿重复操作", "系统繁忙", "稍后再试")
 CHECKIN_ALREADY_HINTS = ("已签到",)
 CHECKIN_FAILURE_HINTS = ("失败",)
+
+#: 国际版 5.12.5 每日签到的重复签到业务码（PR ProvidersPlugin/Agent2Providers#102）。
+#: 它与国内版 10001 是两套口径：国际版重复签到时上游回 code 1001，既可能 HTTP 200
+#: 也可能 400/409。只有「状态 + 文案」安全时才认作已签，避免把「已签到失败」误判。
+INTL_CHECKIN_ALREADY_CODE = 1001
+#: 国际版活动未开启的业务码（新版 1003 / 旧版 12302）。命中时不是失败，是「没有
+#: 可领的奖励」——按 inactive 处理，不写 last_daily_chat，当天不再反复试。
+INTL_CHECKIN_INACTIVE_CODES = (1003, 12302)
+#: 国际版签到积分包（5.12.5 每日签到发放的商品码）。
+INTL_CHECKIN_BONUS_CODE = "TCACA_code_053_E7ena9i4Ov"
+#: 积分包商品码 → 展示名兜底（PR #102 的 COMMODITY_LABELS 子集）。只在上游没给
+#: `PackageName` 时使用；上游原文优先，这张表只是面板可读性的兜底。
+PACKAGE_LABELS = {
+    "TCACA_code_001_PqouKr6QWV": "免费版每日额度",
+    "TCACA_code_002_AkiJS3ZHF5": "专业版包月",
+    "TCACA_code_003_FAnt7lcmRT": "专业版包年",
+    "TCACA_code_006_DbXS0lrypC": "专业版体验",
+    "TCACA_code_007_nzdH5h4Nl0": "成长计划",
+    "TCACA_code_008_cfWoLwvjU4": "专业版日额度",
+    "TCACA_code_009_0XmEQc2xOf": "积分加油包",
+    "TCACA_code_023_4xbGhMrE6q": "青春版",
+    "TCACA_code_026_BaESVICNoi": "进阶版",
+    "TCACA_code_027_0FCGVA6vSa": "旗舰版",
+    "TCACA_code_028_NtpWi0jzXs": "赠送积分（28）",
+    "TCACA_code_029_6wCGEWquYy": "赠送积分（29）",
+    "TCACA_code_030_BjSt89qTvr": "赠送积分（30）",
+    "TCACA_code_035_ArVxJcGDsm": "国际版月额度",
+    "TCACA_code_036_lupO5WgNdG": "国际版加油包",
+    "TCACA_code_037_WxOD3MpI2o": "国际版赠送积分",
+    "TCACA_code_038_OhvqZtiPKr": "积分加油包（38）",
+    "TCACA_code_039_KRcQj7wUat": "专业版试用（月）",
+    "TCACA_code_040_mi9rCYg46x": "专业版试用（年）",
+    INTL_CHECKIN_BONUS_CODE: "国际版签到积分",
+}
+
+
+def package_label(code):
+    """商品码 → 展示名兜底；认不出返回空串。"""
+    return PACKAGE_LABELS.get(str(code or "").strip(), "")
+
+
+def is_intl_checkin_bonus(code):
+    """该积分包是不是国际版 5.12.5 每日签到发的奖励。"""
+    return str(code or "").strip() == INTL_CHECKIN_BONUS_CODE
+
+
+def _duplicate_message(message):
+    """国际版签到「今日已签」的安全文案判据（对齐 PR #102 的 duplicate()）。
+
+    先排除明确的失败词（「失败 / 未能 / 可能 / 未签到 / failed / unable」），
+    再看是否含已签/已领字样。这样「已签到失败」「未签到，已签到人数为 0」不会被
+    当成已签，「今天已签到，请明天再来」「Already checked in today」能认出来。
+    """
+    lower = str(message or "").lower()
+    if any(part in lower for part in ("失败", "未能", "可能", "未签到", "failed", "unable")):
+        return False
+    return any(part in lower for part in (
+        "已领取", "已签到", "already claimed", "already checked in",
+        "already checked-in"))
+
+
+def is_already_checked_in(status, code, message):
+    """国际版签到回执是不是「今日已签」。
+
+    对齐 PR #102 的 is_already_checked_in：只有 HTTP 200/400/409 且
+    （业务码 1001 或安全文案命中）才算；5xx 上的 1001 不算，避免把服务端故障
+    当成已签。
+    """
+    try:
+        status = int(status)
+    except (TypeError, ValueError):
+        status = 0
+    return status in (200, 400, 409) and (
+        code == INTL_CHECKIN_ALREADY_CODE or _duplicate_message(message))
+
+
+def intl_claim_credit(data):
+    """从国际版签到领奖响应里取本次到账积分（对齐 PR #102 的 claimed_credit）。
+
+    5.12.5 把奖励拆成 `daily_credit + bonus_credit`；旧口径是 `credit` /
+    `points`。优先直接金额（> 0 才算），否则按 daily + bonus 相加。缺失返回
+    None，绝不把「没给金额」伪造成 0 或预期值。
+    """
+    if not isinstance(data, dict):
+        return None
+
+    def _num(*keys):
+        for key in keys:
+            value = data.get(key)
+            if isinstance(value, bool) or value is None or value == "":
+                continue
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if number >= 0:
+                return number
+        return None
+
+    direct = _num("credit", "points")
+    if direct is not None and direct > 0:
+        return direct
+    daily = _num("daily_credit", "dailyCredit")
+    bonus = _num("bonus_credit", "bonusCredit")
+    if daily is not None or bonus is not None:
+        return (daily or 0.0) + (bonus or 0.0)
+    return direct
+
+
+def intl_claim_days(data):
+    """从国际版签到领奖响应里取连登/累计天数（对齐 PR #102 的 claimed_days）。"""
+    if not isinstance(data, dict):
+        return None
+    for key in ("continuous_days", "continuousDays", "cumulative_days",
+                "cumulativeDays", "streak_days", "streakDays"):
+        value = data.get(key)
+        if isinstance(value, bool) or value is None:
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def checkin_state(code, msg):
@@ -2349,20 +2475,26 @@ class Account(object):
         return conversation, None
 
     def daily_chat(self, web=None, trigger="unknown"):
-        """国际版每日活跃对话（官方每日活跃 30/50 积分）。
+        """国际版每日活跃（2026-12 起：每日签到领积分 + 网页活跃保活）。
 
-        两步：桌面端身分的轻量对话（一直以来的做法），以及网页通道的会话
-        （issue #75/#59/#90：算数的是「跑完的 agent 会话」）。web=None 时按
-        settings.json 里的 daily_chat_web 决定，True/False 可显式指定。
+        2026-12 WorkBuddy 国际版下线了旧的「网页每日活跃 T+1 发 30 积分」活动，
+        改为 5.12.5 桌面端的每日签到（Free 25 / Pro 50 / Pro+ 100 / Ultra 200
+        + 月度里程碑，见 aimod-cc/Agent2API#985）。现在的流程：
 
-        trigger 只用于活动历史的来源标注；整次尝试记一行，网页通道那一步的结果
-        并进同一行的说明里，不再多记一行。ok 以真正计入积分的网页腿为准：网页腿
-        开着且失败时整次算失败（桌面腿跑过也不算数）。
+          1. 探测 `/v2/billing/meter/checkin-activity-status`（404 回退旧路径）；
+          2. 状态可用且今日未签 → 调 `/v2/billing/meter/daily-checkin` 领取，
+             兼容 `daily_credit + bonus_credit` 与重复签到业务码 1001 / 活动未开
+             业务码 1003、12302（对齐 ProvidersPlugin/Agent2Providers#102）；
+          3. 桌面端身分的轻量对话 + 网页通道会话（旧活跃体系保留，网页腿成功且
+             签到已领/已签才算今天完成）。
+
+        web=None 时按 settings.json 里的 daily_chat_web 决定，True/False 可显式
+        指定。trigger 只用于活动历史的来源标注；整次尝试记一行。
         """
         if self.realm != "intl":
             return {"ok": False, "error": "daily chat is only for international accounts"}
         # 当日活跃成功后再触发（下一个定时点、手动补跑、并发重复调度）直接
-        # 跳过，连桌面腿也不发：这一天的 30/50 积分已经拿到了。
+        # 跳过，连签到与桌面腿也不发：这一天已经拿到积分了。
         if not self.can_daily_chat():
             return {"ok": True, "skipped": True,
                     "msg": "今日活跃已完成，跳过本轮"}
@@ -2370,85 +2502,256 @@ class Account(object):
         wb_activity.record_attempt(self, wb_activity.TASK_DAILY_CHAT, trigger, res)
         return res
 
-    def _daily_chat_upstream(self, web=None):
-        """每日活跃对话的实际流程；返回形状见 daily_chat。"""
-        import wb_proxy
-        url = self.chat_base_url() + wb_proxy.CHAT_PATH
-        model = self.daily_chat_model()
-        headers = self.headers("chat", model=model)
-        body = {
-            "model": model,
-            "messages": [{"role": "user", "content": "Hi"}],
-            "stream": True,
-            "max_tokens": 10,
-            "reasoning_effort": "none",
-        }
-        req_body = wb_proxy.build_upstream_body(body)
-        # 官方 CLI 的 chat 请求体：gzip + cache_retention（紧凑 JSON 由传输层统一
-        # 处理，本 PR 不重复实现）；桌面端 / VSCode 维持原请求体（VSCode 的
-        # RequestBodyGzip 有 feature 开关、主 chat 是否压仍待抓包确认）。
-        cli_identity = self.is_cli_identity()
-        if cli_identity:
-            req_body = {k: v for k, v in req_body.items()
-                        if k not in wb_identity.CLI_BODY_DROP_FIELDS}
-            req_body["cache_retention"] = wb_identity.CLI_CACHE_RETENTION
-            headers["Content-Encoding"] = wb_identity.REQUEST_CONTENT_ENCODING
-        data = json.dumps(req_body, ensure_ascii=False).encode("utf-8")
-        if cli_identity:
-            data = wb_identity.gzip_body(data)
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-        # 与 open_upstream 的 chat 路径同口径：头名原样上线（Request.add_header 会
-        # 先 capitalize，所以有序原名单独挂在请求上给池路径用）。
-        req.wb_exact_headers = list(headers.items())
+    def _intl_billing_post(self, path, timeout=15):
+        """国际版计费/签到端点的 POST；返回 (http_status, payload_dict)。
+
+        `urlopen` 通道（与网页通道一致）而非 `http_json`：签到/领奖的响应体
+        里可能夹带业务码与错误文案，需要拿到 HTTP 状态码才能按 PR #102 的
+        口径区分「今日已签（400/409 + 1001）」与真正的失败。异常不抛出。
+        """
+        cfg = get_realm_config("intl")
+        url = cfg["billing_upstream"] + path
+        headers = self.headers(purpose="billing")
+        req = urllib.request.Request(url, data=b"{}", headers=headers, method="POST")
         try:
+            with urlopen(req, timeout=timeout, proxy=self.proxy) as resp:
+                status = getattr(resp, "status", None) or getattr(resp, "code", 200)
+                raw = resp.read().decode("utf-8", "replace")
+                try:
+                    payload = json.loads(raw or "{}")
+                except ValueError:
+                    payload = {}
+                return int(status), payload if isinstance(payload, dict) else {}
+        except urllib.error.HTTPError as exc:
+            try:
+                raw = exc.read().decode("utf-8", "replace")
+                payload = json.loads(raw or "{}")
+            except Exception:
+                payload = {}
+            return int(exc.code), payload if isinstance(payload, dict) else {}
+        except Exception as exc:
+            return 0, {"__error__": str(exc)}
+
+    def intl_checkin_status(self):
+        """国际版每日签到活动状态（5.12.5）。
+
+        优先 `/v2/billing/meter/checkin-activity-status`；404 时回退旧路径
+        `/billing/meter/checkin-activity-status`（对齐 PR #102）。返回解析后的
+        字典（active / today_checked_in / daily_credit / bonus_credit /
+        cumulative_days / streak_days / status_available / inactive），失败时
+        `status_available=False` 而不是伪造「不活动」。
+        """
+        http_status, payload = self._intl_billing_post(CHECKIN_STATUS_PATH)
+        if http_status == 404:
+            http_status, payload = self._intl_billing_post(CHECKIN_STATUS_LEGACY_PATH)
+        if http_status == 0:
+            return {"status_available": False, "inactive": False,
+                    "active": None, "today_checked_in": None,
+                    "code": None, "status": 0,
+                    "msg": payload.get("__error__") or "network error"}
+        code = payload.get("code")
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        msg = payload.get("msg") or ""
+        # 状态可用的硬判据：code=0 且 data 里确实带着签到状态字段。空 data 或
+        # 别的接口的兜底响应（例如网页通道桩里的 {"status":"completed"}）不能
+        # 当成「活动可用、今日未签」去提交领奖。
+        has_state = any(k in data for k in ("active", "today_checked_in", "todayCheckedIn"))
+        available = code == 0 and has_state
+        inactive = (code in INTL_CHECKIN_INACTIVE_CODES
+                    or "activity is offline" in str(msg).lower()
+                    or "活动未开启" in str(msg) or "无此活动" in str(msg))
+        active = False if inactive else (data.get("active") if available else None)
+        checked = (data.get("today_checked_in", data.get("todayCheckedIn"))
+                   if available else None)
+        return {
+            "status_available": available,
+            "inactive": inactive,
+            "active": active,
+            "today_checked_in": checked,
+            "daily_credit": data.get("daily_credit", data.get("dailyCredit")),
+            "bonus_credit": data.get("bonus_credit", data.get("bonusCredit")),
+            "cumulative_days": data.get("cumulative_days", data.get("cumulativeDays")),
+            "streak_days": data.get("streak_days", data.get("streakDays")),
+            "code": code,
+            "status": http_status,
+            "msg": msg,
+        }
+
+    def intl_checkin_claim(self):
+        """国际版每日签到领取（POST /v2/billing/meter/daily-checkin）。
+
+        对齐 PR #102 的 claim()：状态可用且今日未签时才提交；重复签到（code 1001
+        或安全文案）与活动未开启（1003 / 12302）分别归 already / inactive。
+
+        返回 {"ok", "state": claimed/already/inactive/failed/unknown,
+        "credit", "code", "msg", "data"}；调用失败也不抛异常。
+        """
+        status = self.intl_checkin_status()
+        if status.get("inactive") or status.get("active") is False:
+            return {"ok": False, "state": "inactive", "code": status.get("code"),
+                    "msg": status.get("msg") or "活动未开启，本轮没有可领取奖励",
+                    "credit": None, "data": None}
+        if status.get("status_available") is True and status.get("today_checked_in") is True:
+            return {"ok": True, "state": "already", "code": status.get("code"),
+                    "msg": "今日已签到", "credit": 0.0,
+                    "data": {"dailyCredit": status.get("daily_credit"),
+                             "bonusCredit": status.get("bonus_credit"),
+                             "continuousDays": status.get("streak_days")}}
+        if status.get("status_available") is not True:
+            return {"ok": False, "state": "unknown", "code": status.get("code"),
+                    "msg": "国际活动状态未知，未领取；请查看探测结果",
+                    "credit": None, "data": None}
+        http_status, payload = self._intl_billing_post(CHECKIN_PATH)
+        if http_status == 0:
+            return {"ok": False, "state": "unknown", "code": None,
+                    "msg": payload.get("__error__") or "network error",
+                    "credit": None, "data": None}
+        code = payload.get("code")
+        msg = payload.get("msg") or ("HTTP %d" % http_status)
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        already = is_already_checked_in(http_status, code, msg)
+        success = http_status == 200 and code == 0 and bool(data) and not already
+        if success:
+            credit = intl_claim_credit(data)
+            return {"ok": True, "state": "claimed", "code": code,
+                    "msg": "国际版每日签到成功" if credit is None
+                           else "国际版每日签到成功 (+%s 积分)" % (
+                               int(credit) if float(credit).is_integer() else credit),
+                    "credit": credit,
+                    "data": {"credit": credit,
+                             "dailyCredit": data.get("daily_credit", data.get("dailyCredit")),
+                             "bonusCredit": data.get("bonus_credit", data.get("bonusCredit")),
+                             "continuousDays": intl_claim_days(data)}}
+        if already:
+            return {"ok": True, "state": "already", "code": code, "msg": msg,
+                    "credit": 0.0, "data": data}
+        if code in INTL_CHECKIN_INACTIVE_CODES:
+            return {"ok": False, "state": "inactive", "code": code, "msg": msg,
+                    "credit": None, "data": data}
+        return {"ok": False, "state": "failed", "code": code, "msg": msg,
+                "credit": None, "data": data}
+
+    def _daily_chat_upstream(self, web=None):
+        """每日活跃对话的实际流程；返回形状见 daily_chat。
+
+        2026-12 起先领国际版每日签到积分（`/v2/billing/meter/daily-checkin`），
+        再走桌面轻量对话与网页通道（旧活跃体系保留作兼容）。签到已确认
+        （claimed / already）时整次算成功；签到不可用（unknown / inactive）时
+        回落到旧口径（桌面腿 + 网页腿），不改变既有行为。
+        """
+        import wb_proxy
+        checkin = self.intl_checkin_claim()
+        checkin_outcome = checkin.get("state")
+        checkin_confirmed = bool(checkin.get("ok")) and checkin_outcome in (
+            "claimed", "already")
+        checkin_blocked = checkin_outcome == "failed"
+        desktop_ok = False
+        desktop_error = ""
+        try:
+            url = self.chat_base_url() + wb_proxy.CHAT_PATH
+            model = self.daily_chat_model()
+            headers = self.headers("chat", model=model)
+            body = {
+                "model": model,
+                "messages": [{"role": "user", "content": "Hi"}],
+                "stream": True,
+                "max_tokens": 10,
+                "reasoning_effort": "none",
+            }
+            req_body = wb_proxy.build_upstream_body(body)
+            # 官方 CLI 的 chat 请求体：gzip + cache_retention（紧凑 JSON 由传输层统一
+            # 处理，本 PR 不重复实现）；桌面端 / VSCode 维持原请求体（VSCode 的
+            # RequestBodyGzip 有 feature 开关、主 chat 是否压仍待抓包确认）。
+            cli_identity = self.is_cli_identity()
+            if cli_identity:
+                req_body = {k: v for k, v in req_body.items()
+                            if k not in wb_identity.CLI_BODY_DROP_FIELDS}
+                req_body["cache_retention"] = wb_identity.CLI_CACHE_RETENTION
+                headers["Content-Encoding"] = wb_identity.REQUEST_CONTENT_ENCODING
+            data = json.dumps(req_body, ensure_ascii=False).encode("utf-8")
+            if cli_identity:
+                data = wb_identity.gzip_body(data)
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            # 与 open_upstream 的 chat 路径同口径：头名原样上线（Request.add_header 会
+            # 先 capitalize，所以有序原名单独挂在请求上给池路径用）。
+            req.wb_exact_headers = list(headers.items())
             with urlopen(req, timeout=20, proxy=self.proxy) as resp:
                 _ = resp.read()
-            try:
-                self.fetch_credits()
-            except Exception:
-                pass
-            result = {"ok": True, "msg": "每日活跃对话成功完成"}
-            web_ok = True
-            if web is None:
-                web = bool(self.path) and wb_settings.daily_chat_web(os.path.dirname(self.path))
-            if web:
-                res = self.daily_chat_web(trigger=None)
-                result["web"] = res
-                web_ok = bool(res.get("ok"))
-                if web_ok:
-                    # 重试过就把轮数带上：光看「成功」分不清是首轮就跑完，还是
-                    # 前几轮超时、多等了一轮才跑完（后者是慢，不是没跑）。
-                    tries = res.get("attempts") or 1
-                    retried = "（重试 %d 次后）" % (tries - 1) if tries > 1 else ""
-                    result["msg"] = ("每日活跃对话成功完成（网页通道%s %s：%d 段输出，%d ms）"
-                                     % (retried, res.get("status") or "completed",
-                                        res.get("chunks") or 0, res.get("elapsed_ms") or 0))
-                else:
-                    # 桌面腿成功不等于当天打卡完成：计入官方「每日活跃」的只有网页腿
-                    # （#75/#59/#90）。面板与活动历史按 ok 画成功/失败，网页腿失败却
-                    # 报成功的话，「今天这 30/50 积分没到账」在界面上一直看不见。
-                    tries = res.get("attempts") or 1
-                    suffix = "（已重试 %d 次）" % (tries - 1) if tries > 1 else ""
-                    result["ok"] = False
-                    result["error"] = "网页通道失败：%s%s" % (res.get("error"), suffix)
-                    result["msg"] = "每日活跃对话未完成（网页通道失败：%s%s）" % (
-                        res.get("error"), suffix)
-            # 只有真正计入官方「每日活跃」的网页通道成功了才算今天做过：网页腿失败时
-            # 若照写 lastDailyChat，当天后续巡检会直接跳过该账号，那天的 30/50 积分静默
-            # 丢掉且不再重试。web=False（没开网页通道）时维持原语义：桌面腿成功即算完成。
-            if web_ok:
-                self.last_daily_chat = time.strftime("%Y-%m-%d %H:%M:%S")
-                if self.path and os.path.exists(os.path.dirname(self.path)):
-                    self.save(os.path.dirname(self.path))
-            return result
+            desktop_ok = True
         except urllib.error.HTTPError as exc:
             try:
                 err = exc.read().decode("utf-8", "replace")
             except Exception:
                 err = str(exc)
-            return {"ok": False, "error": f"HTTP {exc.code}: {err[:100]}"}
+            desktop_error = f"HTTP {exc.code}: {err[:100]}"
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            desktop_error = str(exc)
+        if desktop_ok:
+            try:
+                self.fetch_credits()
+            except Exception:
+                pass
+        # 签到已确认时，桌面腿失败不算整次失败（积分已经到手）；否则维持旧语义。
+        if not desktop_ok and not checkin_confirmed:
+            return {"ok": False, "error": desktop_error, "checkin": checkin}
+        result = {"ok": True, "msg": "每日活跃对话成功完成", "checkin": checkin}
+        if not desktop_ok:
+            result["desktop_error"] = desktop_error
+        web_ok = True
+        web_msg = "每日活跃对话成功完成"
+        if web is None:
+            web = bool(self.path) and wb_settings.daily_chat_web(os.path.dirname(self.path))
+        if web:
+            res = self.daily_chat_web(trigger=None)
+            result["web"] = res
+            web_ok = bool(res.get("ok"))
+            if web_ok:
+                # 重试过就把轮数带上：光看「成功」分不清是首轮就跑完，还是
+                # 前几轮超时、多等了一轮才跑完（后者是慢，不是没跑）。
+                tries = res.get("attempts") or 1
+                retried = "（重试 %d 次后）" % (tries - 1) if tries > 1 else ""
+                web_msg = ("每日活跃对话成功完成（网页通道%s %s：%d 段输出，%d ms）"
+                           % (retried, res.get("status") or "completed",
+                              res.get("chunks") or 0, res.get("elapsed_ms") or 0))
+            else:
+                # 桌面腿成功不等于当天打卡完成：计入官方「每日活跃」的只有网页腿
+                # （#75/#59/#90）。面板与活动历史按 ok 画成功/失败，网页腿失败却
+                # 报成功的话，「今天这 30/50 积分没到账」在界面上一直看不见。
+                tries = res.get("attempts") or 1
+                suffix = "（已重试 %d 次）" % (tries - 1) if tries > 1 else ""
+                web_msg = "每日活跃对话未完成（网页通道失败：%s%s）" % (
+                    res.get("error"), suffix)
+        if checkin_confirmed:
+            checkin_msg = str(checkin.get("msg") or "国际版每日签到成功")
+            if web:
+                result["msg"] = checkin_msg + "；" + web_msg
+            else:
+                result["msg"] = checkin_msg
+            if not desktop_ok:
+                result["msg"] += "（桌面轻量对话失败：%s）" % desktop_error
+        else:
+            result["msg"] = web_msg
+            if not web_ok:
+                result["ok"] = False
+                result["error"] = "网页通道失败：%s" % (
+                    result.get("web", {}).get("error") or web_msg)
+            if checkin_blocked:
+                # 签到接口回了业务失败：积分没领到，整次按失败记，且不写
+                # lastDailyChat，留给下一个定时点重试（旧网页腿即使跑成功也
+                # 换不来积分，不能把它当完成）。
+                result["ok"] = False
+                result["error"] = str(checkin.get("msg") or "国际版每日签到失败")
+                result["msg"] = "国际版每日签到未完成（%s）" % result["error"]
+                if web_ok and web:
+                    result["msg"] += "；" + web_msg
+        # 今天是否已经算完成：签到已确认，或（签到不可用/未开启时）旧口径的桌面腿 +
+        # 网页腿成功。签到明确失败时不写 lastDailyChat，留给下一个定时点重试。
+        day_done = checkin_confirmed or (desktop_ok and web_ok and not checkin_blocked)
+        if day_done:
+            self.last_daily_chat = time.strftime("%Y-%m-%d %H:%M:%S")
+            if self.path and os.path.exists(os.path.dirname(self.path)):
+                self.save(os.path.dirname(self.path))
+        return result
 
     def checkin(self, trigger="unknown"):
         """国内版每日签到。
@@ -2537,8 +2840,11 @@ class Account(object):
                 "msg": "对话活跃上报成功（连续打卡 %d 天）" % days}
 
     def _parse_package_account(self, acc):
-        pkg_name = acc.get("PackageName") or "Package"
         pkg_code = acc.get("PackageCode") or ""
+        # 上游没给 PackageName 时用商品码兜底（PR #102 的 label_of）：国际版
+        # 5.12.5 的每日签到积分包（TCACA_code_053_E7ena9i4Ov）没有中文名，面板上
+        # 只显示「Package」或一串商品码，看不出这是签到奖励。
+        pkg_name = acc.get("PackageName") or package_label(pkg_code) or "Package"
 
         def _val(*keys):
             for k in keys:

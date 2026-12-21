@@ -2314,6 +2314,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '暂无积分获取记录（上游只返回当前仍可见的积分包，先点「一键刷新积分」拉一次）': 'No credit grants on record (the upstream only returns packages still visible; run "Refresh credits" once)',
     '来源': 'Source',
     '每日活跃奖励': 'Daily activity reward',
+    '国际版每日签到': 'Global daily check-in',
+    '国际版每日签到奖励（商品码 TCACA_code_053_E7ena9i4Ov）': 'Global daily check-in reward (package code TCACA_code_053_E7ena9i4Ov)',
+    '国际版每日签到领积分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200，含月度里程碑），叠加桌面轻量会话与网页通道打卡': 'Global daily check-in for credits (Free 25 / Pro 50 / Pro+ 100 / Ultra 200, with monthly milestones), plus the light desktop chat and web-channel session',
     '上游发放原因：': 'Upstream reason: ',
     '本机动作：': 'Gateway action: ',
     '每日签到': 'Daily check-in',
@@ -4278,7 +4281,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <div>
         <h2 style="margin:0">国际版每日活跃福利</h2>
-        <div style="font-size:12px;color:var(--dim)">国际版每日轻量会话与网页通道打卡，触发官方发放每日活跃 Bonus Pack (+30/+50 积分)</div>
+        <div style="font-size:12px;color:var(--dim)">国际版每日签到领积分（Free 25 / Pro 50 / Pro+ 100 / Ultra 200，含月度里程碑），叠加桌面轻量会话与网页通道打卡</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="primary" id="btnPageDailyChat" onclick="doDailyChat(this)">每日活跃打卡 (国际版)</button>
@@ -6817,11 +6820,16 @@ async function loadIntlTasks(){
     const countEl = document.getElementById("intlAcctCount");
     if(countEl) countEl.textContent = accts.length + ' 个';
     const bonusEl = document.getElementById("intlBonusCredits");
-    if(bonusEl) bonusEl.textContent = '30 / 50 积分';
+    if(bonusEl) bonusEl.textContent = '25 / 50 / 100 / 200 积分';
 
     const intlTotalEl = document.getElementById("intlTotalGranted");
     if(intlTotalEl){
-      const gRows = (g.rows || []).filter(x => x.realm === 'intl' && (x.name === 'Bonus Pack' || (x.source_inferred && x.source_inferred.includes('活跃'))));
+      // 国际版奖励积分：旧的每日活跃 Bonus Pack（已下线）+ 5.12.5 每日签到积分包
+      // （TCACA_code_053_E7ena9i4Ov，见 aimod-cc/Agent2API#985）。
+      const gRows = (g.rows || []).filter(x => x.realm === 'intl' && (
+        x.name === 'Bonus Pack'
+        || String(x.package_code || x.packageCode || '') === 'TCACA_code_053_E7ena9i4Ov'
+        || (x.source_inferred && x.source_inferred.includes('活跃'))));
       const totalAmt = gRows.reduce((acc, x) => acc + (Number(x.size || x.amount) || 0), 0);
       intlTotalEl.textContent = '+' + fmt(totalAmt) + ' 积分';
     }
@@ -15986,14 +15994,21 @@ function renderCreditGrants(data){
       : (r.status === 'active' ? 'ok' : '');
     const expiry = r.no_expiry ? '不过期' : String(r.expire_iso || '').slice(5, 16) || '—';
     // 来源：上游给了发放原因就用它的原文（如「Buddy 加油站签到」「成长计划奖励」），
-    // 没有就按包名与面额推断（国际版的 Bonus Pack 30/50 就是每日活跃奖励）。本机
-    // 签到 / 每日活跃的记录按时间对得上时一并挂进悬停提示，指出这次发放对应哪次动作。
+    // 没有就按商品码 / 包名与面额推断：国际版 5.12.5 每日签到发的是
+    // TCACA_code_053_E7ena9i4Ov（Free 25 / Pro 50 / Pro+ 100 / Ultra 200），旧的
+    // Bonus Pack 30/50 是已下线的每日活跃奖励（见 aimod-cc/Agent2API#985）。
+    // 本机签到 / 每日活跃的记录按时间对得上时一并挂进悬停提示，指出对应哪次动作。
     const reason = String(r.grant_reason || '').trim();
-    const inferred = !reason && r.realm === 'intl' && /bonus/i.test(String(r.name || ''))
+    const pkgCode = String(r.package_code || r.packageCode || '').trim();
+    const checkinBonus = pkgCode === 'TCACA_code_053_E7ena9i4Ov';
+    const inferred = !reason && !checkinBonus && r.realm === 'intl'
+      && /bonus/i.test(String(r.name || ''))
       && (Number(r.size) === 30 || Number(r.size) === 50);
-    const source = reason || (inferred ? '每日活跃奖励' : '');
+    const source = reason || (checkinBonus ? '国际版每日签到'
+      : (inferred ? '每日活跃奖励' : ''));
     const tips = [];
     if(reason) tips.push('上游发放原因：' + reason);
+    if(checkinBonus) tips.push('国际版每日签到奖励（商品码 TCACA_code_053_E7ena9i4Ov）');
     if(inferred) tips.push('按包名与面额推断（官方规则：每日活跃 30 / Pro 50 积分）');
     if(r.action && r.action.task){
       const task = r.action.task === 'checkin' ? '每日签到' : '每日活跃打卡';

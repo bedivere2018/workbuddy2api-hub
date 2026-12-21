@@ -17,7 +17,7 @@
 - **模型目录对齐官方桌面端**：剔除补全通道与专线变体，能力与规格按桌面端宣告，上游新模型无需发版即进 `/v1/models`；
 - **设备指纹隔离 (`derive_id`)**：以账号 UID 稳定派生机器码与会话标识，同一账号不漂移、不同账号互不关联；
 - **账号接入**：看板点链接走浏览器 OAuth；Windows 上还能直接从运行中的桌面客户端导入（加密 token 就地解密），macOS / Linux 可手动粘贴解码密钥后导入；
-- **每日自动化**：国内版签到 / 成长与积分任务 / 猫猫旅行；国际版每日活跃打卡（真跑完网页会话）；后台调度器按 09:00 & 21:00、22:00、01:00 排程；
+- **每日自动化**：国内版签到 / 成长与积分任务 / 猫猫旅行；国际版每日签到领积分 + 每日活跃打卡（真跑完网页会话）；后台调度器按 09:00 & 21:00、22:00、01:00 排程；
 - **限额护栏**：保留积分 · 每日 Token · 每日积分 · 按模型 Token 四条账号级护栏，单账号独立计数，本地 0 点解封（默认全部关闭）；
 - **OpenRouter 价估算**：把 token 折算成等价花费（人民币 / 美元可切），逐条请求可悬停查看定价来源；
 - **多 Key 与出口绑定**：每个 Key 可固定走国际版或国内版、可限定模型，用量按 Key 归属；
@@ -161,6 +161,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - 211 个套件：158 个 Python + 53 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - 211 个套件：157 个 Python + 54 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - 222 个套件：165 个 Python + 57 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
+- 223 个套件：166 个 Python + 57 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - 211 个套件：158 个 Python + 53 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - 211 个套件：157 个 Python + 54 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
 - 211 个套件：158 个 Python + 53 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。
@@ -199,7 +200,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 常驻后台，按固定整点执行自动化运维排程：
 
-- **每日 09:00 & 21:00**：国内版账号自动签到、对话活跃上报（点亮连登）与猫猫旅行闭环；国际版账号执行每日活跃打卡（领官方每日 30/50 积分福利）；
+- **每日 09:00 & 21:00**：国内版账号自动签到、对话活跃上报（点亮连登）与猫猫旅行闭环；国际版账号执行每日活跃打卡（5.12.5 起先领每日签到积分：Free 25 / Pro 50 / Pro+ 100 / Ultra 200，再跑桌面轻量会话与网页通道）；
 - **每日 22:00**：集中扫描全库账号，Token 剩余寿命不足 2 小时自动调用 Refresh Token 保活；
 - **每日 01:00**：深夜时段执行夜猫子任务；
 - 看板顶部另有「立即巡检保活」与「每日活跃打卡 (国际版)」可随时手动触发。
@@ -332,7 +333,7 @@ python wb_agents.py restore --client codex                 # 随时字节级还�
 
 - 列：时间（发放）/ 账号 / 区域 / 名称 / **来源** / 积分 / 剩余 / 到期 / 状态；
 - 状态按「过期 > 用完 > 在扣减 > 可用」归类：**生效中**（上游标了 `in_usage`，当前正从它扣减）、**可用**、**已用完**、**已过期**；`no_expiry` 的包显示「不过期」；
-- **来源**：上游自带的发放原因原样显示（如「Buddy 加油站签到」「成长计划奖励」「官方活动发放」）；国际版的 Bonus Pack 30/50 没有原因字段，按官方规则推断为「每日活跃奖励」（悬停里注明这是推断）。我们自己的**签到 / 每日活跃**记录也会按时间关联上去（取发放前 2 小时内最近的一次尝试，带成功 / 失败），悬停即可对上「本机动作：每日签到 10-10 00:07 成功」——一次发放到底由哪次动作带来，一眼可见；
+- **来源**：上游自带的发放原因原样显示（如「Buddy 加油站签到」「成长计划奖励」「官方活动发放」）；国际版 5.12.5 的每日签到积分包（商品码 `TCACA_code_053_E7ena9i4Ov`）标为「国际版每日签到」；已下线的旧 Bonus Pack 30/50 没有原因字段，仍按官方规则推断为「每日活跃奖励」（悬停里注明这是推断）。我们自己的**签到 / 每日活跃**记录也会按时间关联上去（取发放前 2 小时内最近的一次尝试，带成功 / 失败），悬停即可对上「本机动作：每日签到 10-10 00:07 成功」——一次发放到底由哪次动作带来，一眼可见；
 - 摘要行给出笔数、合计面额、合计剩余与**快照时刻**。接口 `GET /accounts/credits/grants` 只读内存里的积分快照、**不发上游请求**——数字的新鲜度取决于最近一次「一键刷新积分」（签到与每日活跃打卡也会顺带刷新它），所以要看最新的包先点账号页那个按钮。
 
 ### 11. 单请求体体积限制（`WB_MAX_PAYLOAD_BYTES`）
@@ -474,6 +475,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 
 ### Unreleased
 
+- **国际版每日签到领积分（5.12.5 改版适配）**：WorkBuddy 国际版于 2026-12 下线旧的「网页每日活跃 T+1 发 30 积分」活动，改为桌面端 5.12.5 的每日签到（Free 25 / Pro 50 / Pro+ 100 / Ultra 200 + 月度里程碑，见 aimod-cc/Agent2API#985 / ProvidersPlugin/Agent2Providers#102）。国际版 `daily_chat` 现在先查 `/v2/billing/meter/checkin-activity-status`（404 回退旧路径，响应必须带签到状态字段才认「可用」），今日未签再提交 `/v2/billing/meter/daily-checkin` 领奖：兼容 `daily_credit + bonus_credit` 到账金额与 `continuous_days` / `cumulative_days` 天数，重复签到业务码 1001（200/400/409 + 安全文案）归「今日已签」，活动未开启 1003 / 12302 归 inactive，5xx 上的 1001 不算已签；领奖已确认时桌面轻量对话失败也不影响成功，签到不可用时回落旧的「网页通道决定成败」口径，签到明确失败时不写 `lastDailyChat` 留给下一轮重试。新增签到积分包 `TCACA_code_053_E7ena9i4Ov` 的识别与展示名兜底（`国际版签到积分`），`/accounts/credits/grants` 行带出 `package_code`，面板积分获取历史据此把来源标成「国际版每日签到」并计入国际版累计奖励积分。国际版出站身份版本对齐 5.12.5（UA `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`，国内版维持 5.8.3 / CLI 2.161.0，面板 `desktop_cli` 覆盖项仍对两区生效）。新增 `tests/_test_intl_checkin.py`（21 项）。 / Global daily check-in for credits (5.12.5 adaptation): in Dec 2026 WorkBuddy Global retired the old "web daily activity pays 30 credits T+1" campaign in favour of the 5.12.5 desktop daily check-in (Free 25 / Pro 50 / Pro+ 100 / Ultra 200 plus monthly milestones, aimod-cc/Agent2API#985 / ProvidersPlugin/Agent2Providers#102). The Global `daily_chat` now probes `/v2/billing/meter/checkin-activity-status` first (falling back to the legacy path on 404, and only trusting a response that actually carries check-in state fields), and when today is unchecked posts `/v2/billing/meter/daily-checkin`: it reads the `daily_credit + bonus_credit` amount and the `continuous_days` / `cumulative_days` streak, maps the duplicate-check-in business code 1001 (200/400/409 with safe wording) to "already checked in", maps the activity-offline codes 1003 / 12302 to inactive, and does not treat a 5xx with 1001 as done. A confirmed claim keeps the day successful even if the light desktop chat fails; when the check-in is unavailable the old "web leg decides" semantics apply, and an explicit check-in failure leaves `lastDailyChat` unset so the next round retries. The new check-in bonus package `TCACA_code_053_E7ena9i4Ov` is recognised and given a fallback display name (国际版签到积分), `/accounts/credits/grants` rows now carry `package_code`, and the credit-grants panel labels its source as 国际版每日签到 and counts it in the Global reward total. The Global outbound identity moves to 5.12.5 (UA `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`; the China realm stays on 5.8.3 / CLI 2.161.0, and the panel `desktop_cli` override still applies to both realms). Covered by `tests/_test_intl_checkin.py` (21 tests).
 - **修复调度器日志与区域风控闸门读错模块副本**：网关以 `python[w] wb_proxy.py` 启动时主模块是 `__main__`，`wb_scheduler` 里裸写 `import wb_proxy` 会再加载一份副本——副本的 `LOG_STORE` 是 None、`restriction_hold_remaining()` 也是另一份状态。结果是调度器写的每条日志都掉进黑洞（实测 6.4 万行日志库里 `[调度器]` 0 条，同期启动横幅 8 次），区域级连锁暂停的闸门恒为 0、从未生效。现在统一走 `_proxy_module()`，优先取正在运行的那一份。新增 2 项断言。 / Fix the scheduler reading a module copy: launched as `python[w] wb_proxy.py` the main module is `__main__`, so a plain `import wb_proxy` inside `wb_scheduler` loads a second copy whose `LOG_STORE` is None and whose `restriction_hold_remaining()` is separate state — every scheduler log line was dropped (64k log rows, zero `[调度器]` entries, against 8 startup banners) and the realm-level pause gate was always 0, so it never took effect. Both now go through `_proxy_module()`, which prefers the running instance. Two assertions added.
 - **修复签到把业务失败记成成功**：`ok: (code == 0 or code == 10001)` 无条件成功，而 10001 在本仓库不是「签到成功」专属码（活动补偿的「每人限领一次，您已领取过」、content rejected 都用它），上游还会在 `code=0` 下回「签到失败，已签到天数不足 7 天」——「请求处理中，请勿重复操作」这类明确没签成的回执因此被记成成功（实测一轮 27 个账号里 4 条，当天真签成 8 个）。现在按文案归 `checked` / `already` / `pending` / `failed` 四类，并且**只有 checked / already 才写 `lastCheckin`**：旧实现拿到 HTTP 200 就先写盘，于是当天 `can_checkin()` 恒为 False，9 点与 21 点两轮都不会重试，这次失败被永久放弃，面板还显示「今日已领」。新增 `tests/_test_checkin_state.py`（7 项）。 / Fix check-in recording business failures as success: `ok: (code == 0 or code == 10001)` treated everything as success, but 10001 is not the check-in success code here — the compensation path's "already claimed" and content rejection use it too, and upstream also returns code 0 with 「签到失败，已签到天数不足 7 天」. Receipts like 「请求处理中，请勿重复操作」 (still processing, do not repeat) were therefore recorded as successes (4 of 27 accounts in one measured round). Receipts are now classified as `checked` / `already` / `pending` / `failed`, and only `checked` / `already` write `lastCheckin`: the old code wrote it as soon as it saw HTTP 200, so `can_checkin()` stayed False for the rest of the day, the 09:00 and 21:00 rounds never retried, and the panel showed "claimed today". Covered by `tests/_test_checkin_state.py` (7 tests).
 - **修复「一键签到」不按任务开关选号**：成长任务、猫猫旅行、连登管家与网页活跃都按 `task_active()` 选号（#521），只有签到路由漏了——不传 `uid` 时 `targets` 只按 `realm == "cn"` 过滤，`tasksEnabled=False` 的账号照样被打一遍上游，签到记录也写进只做 API 派号的账号。显式点名单个 `uid` 时仍允许执行，与其它手动入口一致。`tests/_test_task_participation.py` 新增 2 项断言（名单里排除、显式 uid 放行）。 / Fix "check in all" ignoring the task switch: growth tasks, cat travel, streak bonus and the intl daily activity all select accounts by `task_active()` (#521), but the check-in route was missed — without a `uid` its target list only filtered on `realm == "cn"`, so accounts with `tasksEnabled=False` were still hit upstream and got check-in records written into accounts that only do API dispatch. Naming a single `uid` still runs, matching the other manual entry points. Two assertions added to `tests/_test_task_participation.py`.

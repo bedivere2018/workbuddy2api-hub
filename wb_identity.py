@@ -65,16 +65,17 @@ import threading
 import time
 import uuid
 
-# 5.8.4 实测（国际版桌面客户端抓包）: 对话请求的版本号与 UA。
-# UA 末段 CLI/2.161.0 是客户端内置 CLI 的版本，不是桌面端自己的版本。
-DESKTOP_VERSION_INTL = "5.8.4"
+# 国际版桌面客户端版本号与 UA：2026-12 对齐到 5.12.5（每日签到领积分改版，
+# 见 aimod-cc/Agent2API#985 与 ProvidersPlugin/Agent2Providers#102）。
+# UA 末段 CLI/2.181.0 是客户端内置 CLI 的版本，不是桌面端自己的版本。
+DESKTOP_VERSION_INTL = "5.12.5"
 # 对话请求由客户端内置 CLI 子进程发出，该进程带 CLIENT_INFO_IDE_TYPE=WorkBuddy
 # （sidecar-manager.js 硬编码），buildUserAgent 里 platform 段取它、application
 # 段取 product.json 的 applicationName（国际版为 workbuddy-ai），所以首段是大写
 # WorkBuddy、次段是小写 workbuddy-ai。
 # 注意 Electron 主进程自己发的旁路请求（msg-center / conversations）UA 是
 # workbuddy-ai/... workbuddy-ai/...，两者不是同一条链路，别照抄错。
-DESKTOP_UA_INTL = "WorkBuddy/5.8.4 workbuddy-ai/5.8.4 CLI/2.161.0"
+DESKTOP_UA_INTL = "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
 # 国内版桌面端：2026-10-18 两区桌面端实跑（Go 版抓包记录）为 5.8.3、
 # 内置 CLI 2.161.0；第二段按国内版是 WorkBuddy（国际版是 workbuddy-ai）。
 DESKTOP_VERSION_CN = "5.8.3"
@@ -223,7 +224,11 @@ def desktop_version(realm):
 
 def desktop_ua(realm):
     app = desktop_version(realm)
-    cli = _version("desktop_cli")
+    # 内置 CLI 段：国际版 5.12.5 对应 CLI/2.181.0，国内版仍是 2.161.0。
+    # 面板覆盖项 desktop_cli 一旦设置，两个区域都用它（旧口径的单一覆盖）。
+    override = _VERSION_OVERRIDES.get("desktop_cli")
+    cli = str(override).strip() if override else (
+        "2.161.0" if realm == "cn" else "2.181.0")
     product = "WorkBuddy" if realm == "cn" else "workbuddy-ai"
     return "WorkBuddy/%s %s/%s CLI/%s" % (app, product, app, cli)
 

@@ -6200,6 +6200,9 @@ def credit_grants(now=None):
                 "nickname": account.nickname or (account.uid or "")[:8],
                 "realm": account.realm,
                 "name": str(pkg.get("name") or pkg.get("package_code") or "Package"),
+                # 商品码带出去，面板据此把「国际版签到积分」等新包归到正确来源
+                # （PR #102 的 TCACA_code_053_E7ena9i4Ov）。
+                "package_code": str(pkg.get("package_code") or ""),
                 "product": str(pkg.get("sub_product_name") or pkg.get("product_name") or ""),
                 "grant_reason": str(pkg.get("grant_reason") or ""),
                 "size": _num("size"),

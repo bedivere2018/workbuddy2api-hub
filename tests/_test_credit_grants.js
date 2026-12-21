@@ -115,6 +115,18 @@ api.renderCreditGrants({ok: true, summary: {count: 1, size: 30, remain: 30},
 check('发放原因显示在名称列的悬停提示里',
       tbody.innerHTML.includes('title="官方活动发放"'), tbody.innerHTML);
 
+// 5.12.5 每日签到积分包（TCACA_code_053_E7ena9i4Ov）：没有 grant_reason 时按
+// 商品码把来源标成「国际版每日签到」，不再走旧的 Bonus Pack 30/50 推断。
+api.renderCreditGrants({ok: true, summary: {count: 1, size: 25, remain: 25},
+  rows: [row({name: '国际版签到积分', package_code: 'TCACA_code_053_E7ena9i4Ov',
+              size: 25, remain: 25, used: 0, status: 'available'})]});
+const checkinOut = tbody.innerHTML;
+check('签到积分包来源标成国际版每日签到',
+      checkinOut.includes('国际版每日签到')
+      && checkinOut.includes('TCACA_code_053_E7ena9i4Ov'), checkinOut);
+check('签到积分包不再按 Bonus Pack 规则推断',
+      !checkinOut.includes('按包名与面额推断'), checkinOut);
+
 // 空载荷：不是白板，给一句能看懂的空状态
 api.renderCreditGrants({ok: true, rows: [], summary: {}, fetched_iso: null});
 check('空载荷给空状态', tbody.innerHTML.includes('暂无积分获取记录'), tbody.innerHTML);
