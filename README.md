@@ -1,7 +1,7 @@
 # WorkBuddy2API-Hub — 国际版、国内版多账号网关中枢
 
 <p align="center">
-  <a href="https://github.com/ardeyouxipianyi/workbuddy2api-hub/releases"><img src="https://img.shields.io/badge/Release-v2.0.1-2496ED?style=flat-square" alt="Version 2.0.1"></a>
+  <a href="https://github.com/bedivere2018/workbuddy2api-hub/releases"><img src="https://img.shields.io/badge/Release-v2.0.1-2496ED?style=flat-square" alt="Version 2.0.1"></a>
   <img src="https://img.shields.io/badge/Python-3.9+-blue.svg?style=flat-square" alt="Python">
   <img src="https://img.shields.io/badge/API-OpenAI_Compatible-412991?style=flat-square" alt="OpenAI API">
   <img src="https://img.shields.io/badge/Dual_Realm-Intl_&_CN-0DBD8B?style=flat-square" alt="Dual Realm">
@@ -73,10 +73,10 @@
 
 ```bash
 # 官方源（可直连 GitHub 环境）：
-curl -fsSL https://raw.githubusercontent.com/ardeyouxipianyi/workbuddy2api-hub/main/quick-deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bedivere2018/workbuddy2api-hub/main/quick-deploy.sh | bash
 
 # 国内网络 / NAS 加速（Connection reset 时用）：
-curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/ardeyouxipianyi/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
+curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/bedivere2018/workbuddy2api-hub/main/quick-deploy.sh | sudo bash
 ```
 
 NAS（如飞牛 fnOS）普通用户没有 Docker 权限时，把结尾的 `bash` 换成 `sudo bash`。再次运行同一条命令即平滑升级，账号与用量数据不受影响。
@@ -84,7 +84,7 @@ NAS（如飞牛 fnOS）普通用户没有 Docker 权限时，把结尾的 `bash`
 **部署模式**：默认 `lan`（`8788:8788`，局域网内可访问）。部署到公网服务器、或只想本机能连时，把环境变量放在管道后的 `bash` 前面：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ardeyouxipianyi/workbuddy2api-hub/main/quick-deploy.sh | WB_DEPLOY_MODE=public bash
+curl -fsSL https://raw.githubusercontent.com/bedivere2018/workbuddy2api-hub/main/quick-deploy.sh | WB_DEPLOY_MODE=public bash
 ```
 
 - `local` / `public` 只把宿主端口绑到 `127.0.0.1`，容器内仍是 `HOST=0.0.0.0`（Docker 转发需要）；
@@ -98,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/ardeyouxipianyi/workbuddy2api-hub/m
 ```yaml
 services:
   wb-proxy:
-    image: ghcr.io/ardeyouxipianyi/workbuddy2api-hub:latest   # 或 ardeyouxipianyi/workbuddy2api-hub:latest
+    image: ghcr.io/bedivere2018/workbuddy2api-hub:latest   # 或 bedivere2018/workbuddy2api-hub:latest
     container_name: wb-proxy
     restart: unless-stopped
     ports:
@@ -140,10 +140,10 @@ docker run -d --name wb-proxy-watchtower --restart unless-stopped \
   ```bash
   docker run -d --name wb-proxy --restart unless-stopped -p 8788:8788 \
     -v $(pwd)/accounts:/app/accounts -v $(pwd)/usage:/app/usage \
-    ghcr.io/ardeyouxipianyi/workbuddy2api-hub:latest
+    ghcr.io/bedivere2018/workbuddy2api-hub:latest
   ```
 - **鉴权**：容器以 `--lan` 启动，无显式 `API_KEY` 时自动生成 Key 写入 `./accounts/settings.json` 并打印在日志里：`docker compose logs wb-proxy | grep -i "api key"`；
-- **镜像名要带 registry**：写成 `ardeyouxipianyi/workbuddy2api-hub` 会去 Docker Hub 找并报 `pull access denied`，正确写法是 `ghcr.io/ardeyouxipianyi/workbuddy2api-hub:latest`（GHCR 公开包，拉取无需登录）；
+- **镜像名要带 registry**：写成 `bedivere2018/workbuddy2api-hub` 会去 Docker Hub 找并报 `pull access denied`，正确写法是 `ghcr.io/bedivere2018/workbuddy2api-hub:latest`（GHCR 公开包，拉取无需登录）；
 - **目录权限**：默认以 root（`0:0`）运行；想以宿主用户跑就设 `PUID` / `PGID`（或 `--user $(id -u):$(id -g)`），并确保两个挂载目录对该 uid 可写；
 - **健康检查**：镜像自带 `HEALTHCHECK`（每 30s 探一次 `/health`），`docker ps` 的 STATUS 列会显示 healthy / unhealthy；
 - **源码构建**：`docker compose -f docker-compose.build.yml up -d --build`。
@@ -416,7 +416,7 @@ export OPENAI_API_KEY="你在看板设置中添加并绑定的API_Key"
 
 **Claude Code / Anthropic SDK（实验性 Anthropic Messages 适配，默认禁用）**
 
-> ⚠️ **积分风险：默认拒绝调用。** 网关对外接受 Anthropic Messages，但对内将请求转换为 WorkBuddy 的 `/v2/chat/completions`；`cache_control` 被忽略。已有 [#367](https://github.com/ardeyouxipianyi/workbuddy2api-hub/issues/367) 报告长会话缓存命中率仅约 11%，单次消耗超过 100 积分。该问题的因果机制仍待定位，故暂时默认禁用整个 Anthropic Messages 入口，而不假装完全兼容。禁用时 `/v1/messages`、`/messages` 及对应 `count_tokens` 入口返回 Anthropic 格式的 HTTP 400（`invalid_request_error`），请求不会转发至上游。
+> ⚠️ **积分风险：默认拒绝调用。** 网关对外接受 Anthropic Messages，但对内将请求转换为 WorkBuddy 的 `/v2/chat/completions`；`cache_control` 被忽略。已有 #367 报告长会话缓存命中率仅约 11%，单次消耗超过 100 积分。该问题的因果机制仍待定位，故暂时默认禁用整个 Anthropic Messages 入口，而不假装完全兼容。禁用时 `/v1/messages`、`/messages` 及对应 `count_tokens` 入口返回 Anthropic 格式的 HTTP 400（`invalid_request_error`），请求不会转发至上游。
 
 只有确认理解风险后，才在**网关服务端**显式设置 `WB_ENABLE_ANTHROPIC_MESSAGES=1` 并重启。Docker Compose 可在 `wb-proxy.environment` 中加入 `- WB_ENABLE_ANTHROPIC_MESSAGES=1`；其他环境则在启动网关前设置此环境变量。客户端配置示例：
 
@@ -475,6 +475,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 
 ### Unreleased
 
+- **全面切换仓库地址到 `bedivere2018/workbuddy2api-hub`**：README 的 Release 徽章、一键部署脚本地址、Docker 镜像名（`ghcr.io/bedivere2018/workbuddy2api-hub`）与 docker run 示例、`docker-compose.yml`、`quick-deploy.sh` 生成的 compose、OpenWrt Makefile 的 `URL` / `PKG_MAINTAINER`、`wrt/README.md` 与 `wb_updates.py` 注释统一改为新仓库；旧仓库已 404 的 issue 链接（#367 / #190）改为纯文字引用。 / All repository addresses switched to `bedivere2018/workbuddy2api-hub`: README release badge, quick-deploy URL, Docker image name (`ghcr.io/bedivere2018/workbuddy2api-hub`) and docker run example, `docker-compose.yml`, the compose written by `quick-deploy.sh`, OpenWrt Makefile `URL` / `PKG_MAINTAINER`, `wrt/README.md` and the `wb_updates.py` comment; dead issue links (#367 / #190) from the removed repo are now plain text.
 - **国际版每日签到领积分（5.12.5 改版适配）**：WorkBuddy 国际版于 2026-12 下线旧的「网页每日活跃 T+1 发 30 积分」活动，改为桌面端 5.12.5 的每日签到（Free 25 / Pro 50 / Pro+ 100 / Ultra 200 + 月度里程碑，见 aimod-cc/Agent2API#985 / ProvidersPlugin/Agent2Providers#102）。国际版 `daily_chat` 现在先查 `/v2/billing/meter/checkin-activity-status`（404 回退旧路径，响应必须带签到状态字段才认「可用」），今日未签再提交 `/v2/billing/meter/daily-checkin` 领奖：兼容 `daily_credit + bonus_credit` 到账金额与 `continuous_days` / `cumulative_days` 天数，重复签到业务码 1001（200/400/409 + 安全文案）归「今日已签」，活动未开启 1003 / 12302 归 inactive，5xx 上的 1001 不算已签；领奖已确认时桌面轻量对话失败也不影响成功，签到不可用时回落旧的「网页通道决定成败」口径，签到明确失败时不写 `lastDailyChat` 留给下一轮重试。新增签到积分包 `TCACA_code_053_E7ena9i4Ov` 的识别与展示名兜底（`国际版签到积分`），`/accounts/credits/grants` 行带出 `package_code`，面板积分获取历史据此把来源标成「国际版每日签到」并计入国际版累计奖励积分。国际版出站身份版本对齐 5.12.5（UA `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`，国内版维持 5.8.3 / CLI 2.161.0，面板 `desktop_cli` 覆盖项仍对两区生效）。新增 `tests/_test_intl_checkin.py`（21 项）。 / Global daily check-in for credits (5.12.5 adaptation): in Dec 2026 WorkBuddy Global retired the old "web daily activity pays 30 credits T+1" campaign in favour of the 5.12.5 desktop daily check-in (Free 25 / Pro 50 / Pro+ 100 / Ultra 200 plus monthly milestones, aimod-cc/Agent2API#985 / ProvidersPlugin/Agent2Providers#102). The Global `daily_chat` now probes `/v2/billing/meter/checkin-activity-status` first (falling back to the legacy path on 404, and only trusting a response that actually carries check-in state fields), and when today is unchecked posts `/v2/billing/meter/daily-checkin`: it reads the `daily_credit + bonus_credit` amount and the `continuous_days` / `cumulative_days` streak, maps the duplicate-check-in business code 1001 (200/400/409 with safe wording) to "already checked in", maps the activity-offline codes 1003 / 12302 to inactive, and does not treat a 5xx with 1001 as done. A confirmed claim keeps the day successful even if the light desktop chat fails; when the check-in is unavailable the old "web leg decides" semantics apply, and an explicit check-in failure leaves `lastDailyChat` unset so the next round retries. The new check-in bonus package `TCACA_code_053_E7ena9i4Ov` is recognised and given a fallback display name (国际版签到积分), `/accounts/credits/grants` rows now carry `package_code`, and the credit-grants panel labels its source as 国际版每日签到 and counts it in the Global reward total. The Global outbound identity moves to 5.12.5 (UA `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`; the China realm stays on 5.8.3 / CLI 2.161.0, and the panel `desktop_cli` override still applies to both realms). Covered by `tests/_test_intl_checkin.py` (21 tests).
 - **修复调度器日志与区域风控闸门读错模块副本**：网关以 `python[w] wb_proxy.py` 启动时主模块是 `__main__`，`wb_scheduler` 里裸写 `import wb_proxy` 会再加载一份副本——副本的 `LOG_STORE` 是 None、`restriction_hold_remaining()` 也是另一份状态。结果是调度器写的每条日志都掉进黑洞（实测 6.4 万行日志库里 `[调度器]` 0 条，同期启动横幅 8 次），区域级连锁暂停的闸门恒为 0、从未生效。现在统一走 `_proxy_module()`，优先取正在运行的那一份。新增 2 项断言。 / Fix the scheduler reading a module copy: launched as `python[w] wb_proxy.py` the main module is `__main__`, so a plain `import wb_proxy` inside `wb_scheduler` loads a second copy whose `LOG_STORE` is None and whose `restriction_hold_remaining()` is separate state — every scheduler log line was dropped (64k log rows, zero `[调度器]` entries, against 8 startup banners) and the realm-level pause gate was always 0, so it never took effect. Both now go through `_proxy_module()`, which prefers the running instance. Two assertions added.
 - **修复签到把业务失败记成成功**：`ok: (code == 0 or code == 10001)` 无条件成功，而 10001 在本仓库不是「签到成功」专属码（活动补偿的「每人限领一次，您已领取过」、content rejected 都用它），上游还会在 `code=0` 下回「签到失败，已签到天数不足 7 天」——「请求处理中，请勿重复操作」这类明确没签成的回执因此被记成成功（实测一轮 27 个账号里 4 条，当天真签成 8 个）。现在按文案归 `checked` / `already` / `pending` / `failed` 四类，并且**只有 checked / already 才写 `lastCheckin`**：旧实现拿到 HTTP 200 就先写盘，于是当天 `can_checkin()` 恒为 False，9 点与 21 点两轮都不会重试，这次失败被永久放弃，面板还显示「今日已领」。新增 `tests/_test_checkin_state.py`（7 项）。 / Fix check-in recording business failures as success: `ok: (code == 0 or code == 10001)` treated everything as success, but 10001 is not the check-in success code here — the compensation path's "already claimed" and content rejection use it too, and upstream also returns code 0 with 「签到失败，已签到天数不足 7 天」. Receipts like 「请求处理中，请勿重复操作」 (still processing, do not repeat) were therefore recorded as successes (4 of 27 accounts in one measured round). Receipts are now classified as `checked` / `already` / `pending` / `failed`, and only `checked` / `already` write `lastCheckin`: the old code wrote it as soon as it saw HTTP 200, so `can_checkin()` stayed False for the rest of the day, the 09:00 and 21:00 rounds never retried, and the panel showed "claimed today". Covered by `tests/_test_checkin_state.py` (7 tests).
@@ -573,7 +574,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 - **[Sliverkiss/workbuddy2api](https://github.com/Sliverkiss/workbuddy2api)**：成长任务全链路逆向、设备指纹稳定派生（`derive_id`）、整点排程调度（`Scheduler`）、指纹脱敏与 `reasoning_content` 回填；
 - **[CangShui/workbuddy-cliproxy-fix](https://github.com/CangShui/workbuddy-cliproxy-fix)**：早期客户端代理修复与接口差异参考；
 - **[lovingfish/workbuddy-cliproxy](https://github.com/lovingfish/workbuddy-cliproxy)** 与 **[mmqz/cpa-multi-plugins](https://github.com/mmqz/cpa-multi-plugins)**：网关通信与多插件管理原型参考；
-- **[ardeyouxipianyi/workbuddy2api](https://github.com/ardeyouxipianyi/workbuddy2api)**：国内版分发包逆向分析与出站 User-Agent 规范参考；
+- **ardeyouxipianyi/workbuddy2api**（原仓库已不可访问）：国内版分发包逆向分析与出站 User-Agent 规范参考；
 - **[linguo2625469/workbuddy2api-panel](https://github.com/linguo2625469/workbuddy2api-panel)**：国内版连登管家（补签保连登、7d/14d/28d 档位兑换、抽奖闭环）、对话活跃上报的事件形状与「必须带 `userId`、每号每天一次」的风控口径、企业版门控（企业号无个人成长体系），以及新手礼包 / 活动补偿接口；
 - **[aodianjun/workbuddy2api-hub](https://github.com/aodianjun/workbuddy2api-hub)**：OpenWrt 打包配方（`.ipk` / `.apk` 构建脚本、包 Makefile、init.d 与 uci 配置、面板缓存预热器），审计后并入 `wrt/`。
 
