@@ -69,13 +69,13 @@ install -d -o root -g root -m 0700 \
 install -d -o root -g root -m 0755 /usr/local/libexec /etc/tmpfiles.d "$DROPIN_DIR"
 
 if [ -e "$ENV_FILE" ]; then
-    if ! grep -qx 'WB_UPDATE_REPO=xybzljc/workbuddy2api-hub' "$ENV_FILE"; then
+    if ! grep -qx 'WB_UPDATE_REPO=bedivere2018/workbuddy2api-hub' "$ENV_FILE"; then
         echo "Existing updater repository differs; preserved $ENV_FILE." >&2
         exit 1
     fi
 else
     env_tmp=$(mktemp /etc/workbuddy2api-hub-updater.env.XXXXXX)
-    printf '%s\n' 'WB_UPDATE_REPO=xybzljc/workbuddy2api-hub' > "$env_tmp"
+    printf '%s\n' 'WB_UPDATE_REPO=bedivere2018/workbuddy2api-hub' > "$env_tmp"
     chown root:root "$env_tmp"
     chmod 0600 "$env_tmp"
     mv -f "$env_tmp" "$ENV_FILE"

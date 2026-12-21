@@ -1,3 +1,10 @@
+## v2.0.1
+
+国际版每日签到领积分（5.12.5 改版适配，对应旧活动下线），更新源仓库改为 bedivere2018/workbuddy2api-hub。套件 223 个（166 Python + 57 JS）。
+
+- **国际版每日签到领积分（5.12.5 改版适配）**（aimod-cc/Agent2API#985 / ProvidersPlugin/Agent2Providers#102）：国际版 `daily_chat` 先查 `/v2/billing/meter/checkin-activity-status`（404 回退旧路径，响应带签到状态字段才认可用），今日未签再 POST `/v2/billing/meter/daily-checkin` 领奖；兼容 `daily_credit + bonus_credit` 金额与 `continuous_days` / `cumulative_days` 天数；重复签到 1001（200/400/409 + 安全文案）归「今日已签」，活动未开启 1003 / 12302 归 inactive，5xx 上的 1001 不算已签；领奖已确认时桌面轻量对话失败也算成功，签到不可用回落旧网页腿口径，签到明确失败不写 `lastDailyChat` 留给下一轮重试。新增签到积分包 `TCACA_code_053_E7ena9i4Ov` 识别与展示名兜底（`国际版签到积分`），`/accounts/credits/grants` 行带 `package_code`，面板来源标「国际版每日签到」并计入国际版累计奖励积分。国际版出站身份对齐 5.12.5（UA `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0`，国内版维持 5.8.3 / CLI 2.161.0）。新增 `tests/_test_intl_checkin.py`（21 项）。
+- **更新源仓库改为 `bedivere2018/workbuddy2api-hub`**：`wb_updates.DEFAULT_REPOSITORY`、`wb_update_portable.REPO_DEFAULT`、`ops/aliyun/install-updater.sh` 的默认 `WB_UPDATE_REPO`、面板 GitHub 链接与相关测试同步切换（旧仓库 `ardeyouxipianyi/workbuddy2api-hub` 已废弃）。
+
 ## v1.7.30
 
 15 笔社区改动：签到 / 保活 / 调度器判定修复、面板闸门与自绘下拉框、流式 chunk id、面板请求体排空、Pro Only 改由目录驱动、Codex 远程压缩、账号级并发与粘滞、静态 API Key 账号、会员档位胶囊、每日活跃会话释放。套件 222 个（165 Python + 57 JS）。
