@@ -10835,12 +10835,12 @@ def models_available_for(model, realm):
 
 
 def _local_catalog_ids(realm):
-    """该区域本地已知的模型 id 集合（静态快照 + 已加载目录缓存 + 落盘存档）。
+    """该区域本地已知的模型 id 集合（内置静态快照 + 已加载目录内存缓存）。
 
-    纯本地读取，不触发上游请求：面板模型清单的「区域」列要标出模型在
-    国际版 / 国内版哪些目录里提供，不能为了另一区的归属去跨区拉目录。
-    落盘存档（catalog/product-config-<realm>.json）是最近一次成功拉取的
-    原始响应，只在本机有存档时补进来。
+    纯内存读取，不触发上游请求、不读磁盘文件：面板模型清单的「区域」列要
+    标出模型在国际版 / 国内版哪些目录里提供，不能为了另一区的归属去跨区
+    拉目录。当前请求所在区的活目录在 fetch_models() 之后已进 _models_cache，
+    另一区没有缓存时由静态快照兜底；两区都没有的再由独占规则表判定。
     """
     ids = set()
     source = getattr(wb_catalog,
@@ -10854,13 +10854,6 @@ def _local_catalog_ids(realm):
     for mid, _meta in (cached.get("data") or []):
         if mid:
             ids.add(str(mid))
-    try:
-        with open(catalog_cache_path(realm), encoding="utf-8") as fh:
-            parsed = parse_remote_catalog(json.load(fh))
-        if parsed:
-            ids.update(str(mid) for mid in parsed[0] if mid)
-    except Exception:
-        pass
     return ids
 
 
