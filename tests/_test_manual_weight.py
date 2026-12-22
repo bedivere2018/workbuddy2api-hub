@@ -183,6 +183,36 @@ class PickWeightedFirstTests(unittest.TestCase):
         picked = {pool.pick(realm="cn").uid for _ in range(6)}
         self.assertEqual(picked, {"soon-w1"})
 
+    def test_a_slice_pick_does_not_wipe_other_accounts_rotation(self):
+        """分页切片只让一部分账号参选时，不能把其它高权重账号的轮询计数清掉。"""
+        pool = self._pool([make_account("rot-a", weight=10),
+                           make_account("rot-b", weight=8),
+                           make_account("rot-c", weight=3),
+                           make_account("rot-d", weight=2),
+                           make_account("rot-e", weight=2)])
+        # 先选几次，再插一次 page=(1,3) 的子集选号（切到 rot-b / rot-e）
+        picked = Counter()
+        for i in range(25):
+            picked[pool.pick_for_session(realm="cn", session_key="s%d" % i).uid] += 1
+            if i % 5 == 4:
+                pool.pick(realm="cn", page=(1, 3))
+        # 25 次新会话：权重 10:8:3:2:2 → 10:8:3:2:2（每 5 次一轮）
+        self.assertEqual(picked, Counter({"rot-a": 10, "rot-b": 8, "rot-c": 3,
+                                          "rot-d": 2, "rot-e": 2}))
+
+    def test_excluding_one_account_keeps_the_others_rotation(self):
+        """exclude 一个账号的选号不能清掉其它账号的累计轮询值。"""
+        pool = self._pool([make_account("ex-a", weight=10),
+                           make_account("ex-b", weight=8),
+                           make_account("ex-c", weight=3)])
+        for _ in range(6):
+            pool.pick(realm="cn")
+        before = dict(pool._manual_weights)
+        pool.pick(realm="cn", exclude={"ex-b"})
+        after = dict(pool._manual_weights)
+        self.assertIn("ex-b", after)
+        self.assertEqual(after["ex-b"], before["ex-b"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4682,7 +4682,14 @@ class AccountPool(object):
             ready.append((account, account.uid, int(account.weight)))
         if not ready:
             return None
-        return self._smooth_weighted_pick(ready, "_manual_weights")
+        # keep_uids 传「池里所有高权重账号」而不是本次 ready 的子集：否则某次
+        # 选号只是分页切片或排除了一个号，就会把其它高权重账号已累计的轮询
+        # 计数清掉（下一次又从头累计），权重比例被悄悄拉偏。
+        with self._lock:
+            weighted = set(a.uid for a in self.accounts
+                           if int(getattr(a, "weight", 1) or 1) > 1)
+        return self._smooth_weighted_pick(ready, "_manual_weights",
+                                          keep_uids=weighted)
 
     def _pick_expiring_first(self, snapshot, exclude, model):
         """Serve the in-window accounts first, or None when none can.
@@ -4792,8 +4799,11 @@ class AccountPool(object):
                 state = dict((key, value) for key, value in stored.items()
                              if key in keys)
             else:
+                # 手动权重的 key 是 uid 字符串，临期/剩余用量的 key 是
+                # (uid, model) 元组；两种都要能按 uid 保留。
                 state = dict((key, value) for key, value in stored.items()
-                             if key[0] in keep_uids)
+                             if (key[0] if isinstance(key, tuple) else key)
+                             in keep_uids)
             total = 0
             chosen = None
             for account, key, weight in entries:

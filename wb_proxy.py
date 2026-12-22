@@ -10834,6 +10834,62 @@ def models_available_for(model, realm):
     return True
 
 
+def _local_catalog_ids(realm):
+    """该区域本地已知的模型 id 集合（静态快照 + 已加载目录缓存 + 落盘存档）。
+
+    纯本地读取，不触发上游请求：面板模型清单的「区域」列要标出模型在
+    国际版 / 国内版哪些目录里提供，不能为了另一区的归属去跨区拉目录。
+    落盘存档（catalog/product-config-<realm>.json）是最近一次成功拉取的
+    原始响应，只在本机有存档时补进来。
+    """
+    ids = set()
+    source = getattr(wb_catalog,
+                     "STATIC_CN_MODELS" if realm == "cn" else "STATIC_INTL_MODELS",
+                     [])
+    for item in source or []:
+        if isinstance(item, dict) and item.get("id"):
+            ids.add(str(item["id"]))
+    with _lock:
+        cached = _models_cache.get(realm) or {}
+    for mid, _meta in (cached.get("data") or []):
+        if mid:
+            ids.add(str(mid))
+    try:
+        with open(catalog_cache_path(realm), encoding="utf-8") as fh:
+            parsed = parse_remote_catalog(json.load(fh))
+        if parsed:
+            ids.update(str(mid) for mid in parsed[0] if mid)
+    except Exception:
+        pass
+    return ids
+
+
+def catalog_realm_ids():
+    """{"intl": set, "cn": set}：本地可判定的各区域模型集合。"""
+    return {"intl": _local_catalog_ids("intl"), "cn": _local_catalog_ids("cn")}
+
+
+def model_realms(mid, known=None):
+    """模型出现在哪些区域的目录里：["intl"] / ["cn"] / ["intl", "cn"]。
+
+    归属以两区本地目录为准；两区都没有的（例如只有独占规则知道的旧 id）
+    回落到 exclusive_realm()，仍无法判断则返回空列表（面板显示破折号）。
+    """
+    mid = str(mid or "")
+    if not mid:
+        return []
+    known = known if known is not None else catalog_realm_ids()
+    out = []
+    if mid in known.get("intl", ()):
+        out.append("intl")
+    if mid in known.get("cn", ()):
+        out.append("cn")
+    if out:
+        return out
+    owner = exclusive_realm(mid)
+    return [owner] if owner else []
+
+
 def fetch_models(realm=None):
     r = realm or CURRENT_REALM
     with _lock:
@@ -18726,6 +18782,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         data = [model_entry(mid, meta) for mid, meta in entries]
+        # 面板「网关模型清单」的区域列：每个模型出现在哪些区域的本地目录里
+        # （["intl"] / ["cn"] / ["intl", "cn"]），纯本地判定、不跨区取数。
+        known_realms = catalog_realm_ids()
+        for m in data:
+            m["realms"] = model_realms(m.get("id"), known_realms)
         pinned = pinned_account()
         if pinned is not None:
             # 定址路由宣告的是「这个账号实际能接的模型」：该账号禁用的模型

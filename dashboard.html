@@ -1843,7 +1843,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '展开本页导航': 'Expand section navigation',
     '展开查看每个模型当前生效的策略': 'Expand to see the policy currently in effect for each model',
     '展开逐条查看 / 手填 OpenRouter id': 'Expand to inspect entry by entry / enter an OpenRouter id by hand',
+    '展示当前视图下官方对话大模型、可用区域、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率': 'Official chat models in the current view, with their available regions, context size, reasoning/vision abilities, thinking controls, default sampling parameters and current rate',
     '展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率': 'Official chat models in the current view, with their context size, reasoning/vision abilities, thinking controls, default sampling parameters and current rate',
+    '可用区域': 'Available regions',
     '巡检中...': 'Checking...',
     '工具': 'Tools',
     '已为': 'Set to',
@@ -2990,6 +2992,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "尚未选择文件。": "尚未選擇檔案。",
     "展开查看每个模型当前生效的策略": "展開檢視每個模型目前生效的策略",
     "展开逐条查看 / 手填 OpenRouter id": "展開逐條檢視 / 手填 OpenRouter id",
+    "展示当前视图下官方对话大模型、可用区域、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率": "展示目前檢視下官方對話大模型、可用區域、上下文容量、推理/視覺能力、思考控制、預設取樣參數及在售倍率",
     "展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率": "展示目前檢視下官方對話大模型、上下文容量、推理/視覺能力、思考控制、預設取樣參數及在售倍率",
     "已为": "已為",
     "已为 ": "已為 ",
@@ -4112,7 +4115,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <h2 style="margin:0">网关模型清单<em id="modelsRealmTag" style="color:var(--dim);font-weight:500"></em><em id="availModelCount"></em><span id="modelPickActions" class="page-nav-exclude" style="font-weight:400;margin-left:10px;white-space:nowrap"><button class="sec mini" onclick="applyModelPickAction('all')" title="把当前清单里的模型全部勾上（与「从未改过勾选」的默认态等价）">全选</button><button class="sec mini" onclick="applyModelPickAction('none')" title="取消全部勾选：DSH 等读取模型清单的客户端会被拦下，不会写出一份空清单">全不选</button><button class="sec mini" onclick="applyModelPickAction('invert')" title="按当前勾选状态取反：只想排除个别模型时比逐个点快">反选</button></span></h2>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="font-size:12px;color:var(--dim)">展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率</div>
+        <div style="font-size:12px;color:var(--dim)">展示当前视图下官方对话大模型、可用区域、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率</div>
         <!-- 手动刷新：强制走一次上游 /v3/config（只在当前视图的版本上，用该
              版本的账号），成功后本表立即重载。服务端同一版本 30s 冷却。 -->
         <button class="sec mini" id="btnRefreshModels" onclick="refreshModelCatalog(this)"
@@ -4133,6 +4136,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
         <thead>
           <tr>
             <th style="text-align:left;width:19%">模型 ID</th>
+            <th style="text-align:center;width:9%">区域</th>
             <th style="text-align:left;width:11%">名称</th>
             <th style="text-align:center;width:12%">消费倍率 / 优惠</th>
             <th style="text-align:center;width:14%">模型能力</th>
@@ -6632,7 +6636,7 @@ function renderAvailableModels(){
   if(!tb) return;
   updateAvailModelCount();
   if(!MODELS_DATA.length){
-    tb.innerHTML = '<tr><td colspan="8" class="empty">暂无可用模型</td></tr>';
+    tb.innerHTML = '<tr><td colspan="9" class="empty">暂无可用模型</td></tr>';
     return;
   }
   tb.innerHTML = MODELS_DATA.map(m => {
@@ -6669,6 +6673,18 @@ function renderAvailableModels(){
       credBadge += ' <span class="badge warn" style="font-size:11px;background:var(--warn-soft);color:var(--warn);border-color:rgba(183,121,31,.35)" title="'
         + esc(tip) + '">Pro Only</span>';
     }
+
+    // 1b. 可用区域：/v1/models 条目带 realms（["intl"] / ["cn"] / 两者）；
+    //     缺失时按模型 id 的独占规则兜底，都没有就不猜、显示破折号。
+    const realms = Array.isArray(m.realms) ? m.realms : [];
+    let realmBadges = [];
+    if(realms.includes('intl')) realmBadges.push('<span class="realm-badge-intl" style="font-size:11px">国际版</span>');
+    if(realms.includes('cn')) realmBadges.push('<span class="realm-badge-cn" style="font-size:11px">国内版</span>');
+    const realmCell = '<td style="text-align:center" data-label="区域">'
+      + (realmBadges.length
+          ? '<span style="display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:center">' + realmBadges.join('') + '</span>'
+          : '<span style="color:var(--dim)">—</span>')
+      + '</td>';
 
     // 2. 模型能力 (Vision, Tool calls)
     const caps = [];
@@ -6781,6 +6797,7 @@ function renderAvailableModels(){
       + '<label><input type="checkbox" class="model-pick" data-model-id="' + esc(m.id) + '"'
       + (picked ? ' checked' : '')
       + ' title="勾选后该模型才会写入 DSH 等客户端的一键配置"><b>' + esc(m.id) + '</b></label></td>'
+      + realmCell
       + nameCell
       + '<td style="text-align:center" class="rate-cell" data-label="消费倍率">' + credBadge + '</td>'
       + '<td style="text-align:center" data-label="能力">' + capHtml + '</td>'
@@ -7318,7 +7335,7 @@ const SORT_DENY_TABLES = new Set(['recent', 'desktopScanBody', 'creditsModalCont
    下标 = 表头列序号。'num' 取单元格里的数字，'text' 按文本比，null = 该列不排
    （下拉框、按钮、拼给人看的标签串）。 */
 const SORT_COL_KINDS = {
-  modelsTable:      ['text', 'text', 'num', 'text', 'num', 'num', 'text', 'text'],
+  modelsTable:      ['text', 'text', 'text', 'num', 'text', 'num', 'num', 'text', 'text'],
   growthTable:      ['text', 'text', 'num', 'num', 'text'],
   // 时间列是 ISO 串，字典序就是时间序，不必另给排序值。
   creditHistoryTable: ['text', 'text', 'text', 'num', 'num'],

@@ -171,4 +171,27 @@ r = rows['m3'];
 check('empty sampling renders a dash', text(r['默认采样参数']) === '—', r['默认采样参数']);
 check('empty thinking renders a dash', text(r['思考档位']) === '—', r['思考档位']);
 
+// 8. 区域列：按 /v1/models 的 realms 标出国际版 / 国内版，两者都有则都显示。
+rows = rowsById(render([
+  { id: 'both-model', realms: ['intl', 'cn'] },
+  { id: 'intl-only', realms: ['intl'] },
+  { id: 'cn-only', realms: ['cn'] },
+  { id: 'unknown-region' },
+]));
+check('both realms show both badges',
+      rows['both-model']['区域'].includes('国际版') &&
+      rows['both-model']['区域'].includes('国内版'),
+      rows['both-model']['区域']);
+check('intl-only shows only the intl badge',
+      rows['intl-only']['区域'].includes('国际版') &&
+      !rows['intl-only']['区域'].includes('国内版'),
+      rows['intl-only']['区域']);
+check('cn-only shows only the cn badge',
+      rows['cn-only']['区域'].includes('国内版') &&
+      !rows['cn-only']['区域'].includes('国际版'),
+      rows['cn-only']['区域']);
+check('missing realms renders a dash',
+      text(rows['unknown-region']['区域']) === '—',
+      rows['unknown-region']['区域']);
+
 console.log('models catalog source-line assertions passed (' + checks + ' checks)');

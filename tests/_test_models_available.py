@@ -287,6 +287,35 @@ class ModelsEndpointTests(unittest.TestCase):
         for m in req.models_payload()["data"]:
             self.assertNotIn("entitlement", m)
 
+    def test_models_carry_the_realms_that_list_them(self):
+        """每个 /v1/models 条目带 realms：两区目录都有的两个都标，只在一边的标一边。"""
+        S.set_models_only_available(self.dir, False)
+        self.pool.accounts = [make_account("free")]
+        catalog = [("deepseek-v4.1-flash", {}), ("gpt-6-astra", {}),
+                   ("deepseek-v4-pro", {})]
+        req = FakeRequest()
+        with mock.patch.object(proxy, "POOL", self.pool), \
+             mock.patch.object(proxy, "fetch_models", return_value=list(catalog)), \
+             mock.patch.object(proxy, "catalog_meta", return_value=None), \
+             mock.patch.object(proxy, "pinned_account", return_value=None), \
+             mock.patch.object(proxy.wb_modelsdev, "refresh_async", return_value=None), \
+             mock.patch.object(proxy, "catalog_realm_ids",
+                               return_value={"intl": {"deepseek-v4.1-flash",
+                                                      "gpt-6-astra"},
+                                             "cn": {"deepseek-v4.1-flash",
+                                                    "deepseek-v4-pro"}}):
+            proxy.Handler._get_v1_models(req)
+        by_id = {m["id"]: m for m in req.models_payload()["data"]}
+        self.assertEqual(by_id["deepseek-v4.1-flash"]["realms"], ["intl", "cn"])
+        self.assertEqual(by_id["gpt-6-astra"]["realms"], ["intl"])
+        self.assertEqual(by_id["deepseek-v4-pro"]["realms"], ["cn"])
+
+    def test_model_realms_falls_back_to_the_exclusive_table(self):
+        known = {"intl": set(), "cn": set()}
+        self.assertEqual(proxy.model_realms("gpt-6-astra", known), ["intl"])
+        self.assertEqual(proxy.model_realms("deepseek-v4-pro", known), ["cn"])
+        self.assertEqual(proxy.model_realms("no-such-model", known), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
