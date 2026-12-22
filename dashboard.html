@@ -1844,6 +1844,13 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '展开查看每个模型当前生效的策略': 'Expand to see the policy currently in effect for each model',
     '展开逐条查看 / 手填 OpenRouter id': 'Expand to inspect entry by entry / enter an OpenRouter id by hand',
     '展示当前视图下官方对话大模型、可用区域、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率': 'Official chat models in the current view, with their available regions, context size, reasoning/vision abilities, thinking controls, default sampling parameters and current rate',
+    '区域筛选:': 'Region:',
+    '排序:': 'Sort:',
+    '默认排序': 'Default order',
+    '按名称': 'By name',
+    '按消费倍率': 'By rate',
+    '当前筛选下暂无模型': 'No models match the current filter',
+    '默认排序：免费模型在前，普通模型其次，Pro Only 最后；同类按消费倍率升序，倍率相同按名称排序': 'Default order: free models first, then regular models, then Pro Only; within each group sorted by rate ascending, then by name',
     '展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率': 'Official chat models in the current view, with their context size, reasoning/vision abilities, thinking controls, default sampling parameters and current rate',
     '可用区域': 'Available regions',
     '巡检中...': 'Checking...',
@@ -2993,6 +3000,13 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "展开查看每个模型当前生效的策略": "展開檢視每個模型目前生效的策略",
     "展开逐条查看 / 手填 OpenRouter id": "展開逐條檢視 / 手填 OpenRouter id",
     "展示当前视图下官方对话大模型、可用区域、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率": "展示目前檢視下官方對話大模型、可用區域、上下文容量、推理/視覺能力、思考控制、預設取樣參數及在售倍率",
+    "区域筛选:": "區域篩選:",
+    "排序:": "排序:",
+    "默认排序": "預設排序",
+    "按名称": "依名稱",
+    "按消费倍率": "依消費倍率",
+    "当前筛选下暂无模型": "目前篩選下暫無模型",
+    "默认排序：免费模型在前，普通模型其次，Pro Only 最后；同类按消费倍率升序，倍率相同按名称排序": "預設排序：免費模型在前，普通模型其次，Pro Only 最後；同類按消費倍率升序，倍率相同依名稱排序",
     "展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率": "展示目前檢視下官方對話大模型、上下文容量、推理/視覺能力、思考控制、預設取樣參數及在售倍率",
     "已为": "已為",
     "已为 ": "已為 ",
@@ -4131,6 +4145,23 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
          信息/缓存文件）→ 黄色警示「模型、倍率数据可能不一致」。内容由
          /v1/models 的 catalog 字段驱动，见 renderModelsSourceLine。 -->
     <div id="modelsSourceLine" style="font-size:12px;color:var(--dim);margin:0 0 12px;min-height:16px"></div>
+    <!-- 模型表筛选与排序：区域按 /v1/models 条目的 realms 过滤；排序方式决定表格
+         的默认顺序（默认 = 免费 → 普通 → Pro Only，同类按消费倍率升序、同倍率
+         按名称）。表头点击排序仍然可用，选择排序方式会清掉表头排序。 -->
+    <div id="modelTableControls" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px">
+      <span style="font-size:12px;color:var(--dim)">区域筛选:</span>
+      <div style="display:inline-flex;gap:3px;background:var(--panel2);padding:3px;border-radius:8px;border:1px solid var(--line)">
+        <button class="range-btn active" id="modelRealmFilterAll" onclick="setModelRealmFilter('all')">全部</button>
+        <button class="range-btn" id="modelRealmFilterIntl" onclick="setModelRealmFilter('intl')">国际版</button>
+        <button class="range-btn" id="modelRealmFilterCn" onclick="setModelRealmFilter('cn')">国内版</button>
+      </div>
+      <span style="font-size:12px;color:var(--dim);margin-left:6px">排序:</span>
+      <select id="modelSortMode" class="mini-select" onchange="setModelSortMode(this.value)" title="默认排序：免费模型在前，普通模型其次，Pro Only 最后；同类按消费倍率升序，倍率相同按名称排序">
+        <option value="default">默认排序</option>
+        <option value="name">按名称</option>
+        <option value="rate">按消费倍率</option>
+      </select>
+    </div>
     <div style="overflow-x:auto">
       <table id="modelsTable" class="data-cards">
         <thead>
@@ -6445,6 +6476,112 @@ function updateAvailModelCount(){
   em.textContent = '(共 ' + total + ' 个) · 已选 ' + picked;
 }
 
+/* ---- 模型清单：区域筛选与排序方式 ------------------------------------
+   区域筛选按 /v1/models 条目的 realms 过滤（缺失时回落到独占规则），
+   与「区域」列同一份判定。排序方式决定表的默认顺序：
+     default: 免费（x0.00）→ 普通 → Pro Only；同类按消费倍率升序，
+              倍率相同按名称；没有倍率的排在有倍率的后面（同档内）。
+     name:    按名称升序（无名用 id）。
+     rate:    按消费倍率升序（Pro Only / 免费不分组，无倍率排最后）。
+   选择排序方式会清掉表头点击排序（SORT_STATE['modelsTable']），否则两套
+   排序互相打架、点一次表头又盖回去。 */
+let MODEL_REALM_FILTER = 'all';   // 'all' | 'intl' | 'cn'
+let MODEL_SORT_MODE = 'default';  // 'default' | 'name' | 'rate'
+try {
+  const _mf = localStorage.getItem('wb-model-realm-filter');
+  if(_mf === 'all' || _mf === 'intl' || _mf === 'cn') MODEL_REALM_FILTER = _mf;
+  const _ms = localStorage.getItem('wb-model-sort-mode');
+  if(_ms === 'default' || _ms === 'name' || _ms === 'rate') MODEL_SORT_MODE = _ms;
+} catch(e) {}
+
+function modelRealmsOf(m){
+  if(Array.isArray(m && m.realms) && m.realms.length) return m.realms;
+  const id = String((m && m.id) || '').toLowerCase();
+  if(!id) return [];
+  if(id === 'deepseek-v4-pro' || id === 'glm-5.1' || id === 'glm-5v-turbo'
+     || id === 'kimi-k3-1' || id === 'kimi-k2.7' || id === 'minimax-m3'
+     || id === 'hy3-x' || id === 'hy4-preview-dev' || id === 'hy4-preview-x') return ['cn'];
+  if(id.startsWith('gpt-') || id.startsWith('gemini-') || id === 'grok-4.7') return ['intl'];
+  return [];
+}
+
+function modelRateNumber(m){
+  const s = String((m && m.credits) == null ? '' : m.credits).trim().toLowerCase().replace(/^x/, '');
+  if(!s) return null;
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+
+function modelSortTier(m){
+  const r = modelRateNumber(m);
+  if(r === 0) return 0;                      // 免费
+  if(m && m.entitlement) return 2;           // Pro Only
+  return 1;                                  // 普通
+}
+
+function modelSortName(m){
+  const nm = String((m && m.name) || '').trim();
+  return nm || String((m && m.id) || '');
+}
+
+function modelDisplayList(){
+  const out = (MODELS_DATA || []).filter(m => {
+    if(!m || !m.id) return false;
+    if(MODEL_REALM_FILTER === 'all') return true;
+    const realms = modelRealmsOf(m);
+    // 归属未知的模型不猜：两区筛选下都保留，避免被静默藏掉。
+    if(!realms.length) return true;
+    return realms.includes(MODEL_REALM_FILTER);
+  });
+  const byName = (a, b) => modelSortName(a).localeCompare(modelSortName(b), 'zh-Hans-CN', {numeric: true})
+    || String(a.id).localeCompare(String(b.id), 'zh-Hans-CN', {numeric: true});
+  const rateCompare = (a, b) => {
+    const ra = modelRateNumber(a), rb = modelRateNumber(b);
+    if(ra == null && rb == null) return 0;
+    if(ra == null) return 1;                 // 无倍率排最后
+    if(rb == null) return -1;
+    return ra - rb;
+  };
+  if(MODEL_SORT_MODE === 'name') return out.slice().sort(byName);
+  if(MODEL_SORT_MODE === 'rate') return out.slice().sort((a, b) => rateCompare(a, b) || byName(a, b));
+  return out.slice().sort((a, b) => {
+    const ta = modelSortTier(a), tb = modelSortTier(b);
+    if(ta !== tb) return ta - tb;
+    return rateCompare(a, b) || byName(a, b);
+  });
+}
+
+function syncModelTableControls(){
+  [['all', 'modelRealmFilterAll'], ['intl', 'modelRealmFilterIntl'], ['cn', 'modelRealmFilterCn']].forEach(pair => {
+    const el = document.getElementById(pair[1]);
+    if(el && el.classList) el.classList.toggle('active', MODEL_REALM_FILTER === pair[0]);
+  });
+  const sel = document.getElementById('modelSortMode');
+  if(sel) sel.value = MODEL_SORT_MODE;
+}
+
+function clearModelHeaderSort(){
+  if(typeof SORT_STATE !== 'undefined') delete SORT_STATE['modelsTable'];
+  try { localStorage.removeItem('wb-sort-modelsTable'); } catch(e) {}
+}
+
+function setModelRealmFilter(v){
+  if(v !== 'all' && v !== 'intl' && v !== 'cn') v = 'all';
+  MODEL_REALM_FILTER = v;
+  try { localStorage.setItem('wb-model-realm-filter', v); } catch(e) {}
+  syncModelTableControls();
+  renderAvailableModels();
+}
+
+function setModelSortMode(v){
+  if(v !== 'default' && v !== 'name' && v !== 'rate') v = 'default';
+  MODEL_SORT_MODE = v;
+  try { localStorage.setItem('wb-model-sort-mode', v); } catch(e) {}
+  clearModelHeaderSort();
+  syncModelTableControls();
+  renderAvailableModels();
+}
+
 // 只改复选框的勾选状态与计数，不重建行——避免把滚动位置、排序和焦点抖掉。
 // 选择在别处变化（GET 回来、POST 失败回滚、批量动作）时用这个同步。
 function syncModelPickBoxes(){
@@ -6635,11 +6772,13 @@ function renderAvailableModels(){
   const tb = document.querySelector('#modelsTable tbody');
   if(!tb) return;
   updateAvailModelCount();
-  if(!MODELS_DATA.length){
-    tb.innerHTML = '<tr><td colspan="9" class="empty">暂无可用模型</td></tr>';
+  syncModelTableControls();
+  const rows = modelDisplayList();
+  if(!rows.length){
+    tb.innerHTML = '<tr><td colspan="9" class="empty">' + (MODELS_DATA.length ? '当前筛选下暂无模型' : '暂无可用模型') + '</td></tr>';
     return;
   }
-  tb.innerHTML = MODELS_DATA.map(m => {
+  tb.innerHTML = rows.map(m => {
     // 1. 倍率与折扣 —— 一律以 /v1/models 取回的 credits 为准（活目录优先、
     //    内置快照兜底）。以前这里还按模型 id 写死了 hy3 / hy4-preview-f /
     //    国际版 deepseek-v4.1-flash 三个"限时免费"，与 credits 值是 OR 关系，

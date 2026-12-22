@@ -316,6 +316,16 @@ class ModelsEndpointTests(unittest.TestCase):
         self.assertEqual(proxy.model_realms("deepseek-v4-pro", known), ["cn"])
         self.assertEqual(proxy.model_realms("no-such-model", known), [])
 
+    def test_new_minimax_models_are_not_cn_exclusive(self):
+        """国际版目录已上架 minimax-m4 / minimax-m3.1-flash，不能再按 minimax-
+        前缀拦成国内独占（实测国际版出口 HTTP 200）。旧 minimax-m3 仍归国内版。"""
+        self.assertEqual(proxy.exclusive_realm("minimax-m3.1-flash"), "")
+        self.assertEqual(proxy.exclusive_realm("minimax-m4"), "")
+        self.assertEqual(proxy.exclusive_realm("minimax-m3"), "cn")
+        self.assertEqual(proxy.exclusive_realm("deepseek-v4-pro"), "cn")
+        self.assertEqual(proxy.detect_model_realm("minimax-m3.1-flash"), proxy.CURRENT_REALM)
+        self.assertEqual(proxy.detect_model_realm("minimax-m3"), "cn")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

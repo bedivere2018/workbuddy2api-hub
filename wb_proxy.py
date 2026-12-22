@@ -206,18 +206,24 @@ def detect_model_realm(model_id):
         "kimi-k3-1", "kimi-k2.7", "kimi-k2-thinking",
         "hy3-x", "hy4-preview-dev", "hy4-preview-x"
     }
-    if m in cn_only or any(m.startswith(p) for p in ("minimax-", "deepseek-v4-pro")):
+    # minimax- 不再整段算国内独占：国际版目录已上架 minimax-m4 / minimax-m3.1-flash，
+    # 国际版出口实测正常应答（HTTP 200）。只有明确列在 cn_only 里的旧 minimax
+    # 型号仍归国内版。
+    if m in cn_only or m.startswith("deepseek-v4-pro"):
         return "cn"
     return CURRENT_REALM
 # glm-5.3-flash was listed as cn-only, but the international exit serves it:
 # an official intl account posting to www.workbuddy.ai gets HTTP 200, and the
 # intl desktop client ships it in its own model list. Only deepseek-v4-pro
 # still answers "service info not found" there.
+# minimax-* was listed as cn-only too, but the intl catalogue now ships
+# minimax-m4 / minimax-m3.1-flash and the intl exit answers HTTP 200 for them;
+# only the older minimax-m3 / m2.7 / m2.5 stay cn-only (listed explicitly).
 # Models that exist on one side only. Everything else (deepseek-v4.1-flash,
 # hy3, glm-5.3 ...) is served by both exits, so it must not be treated as a
 # conflict.
 INTL_EXCLUSIVE_PREFIXES = ("gpt-", "gemini-")
-CN_EXCLUSIVE_PREFIXES = ("minimax-", "deepseek-v4-pro")
+CN_EXCLUSIVE_PREFIXES = ("deepseek-v4-pro",)
 INTL_EXCLUSIVE = {
     "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
     "gpt-5.5", "gpt-5.4", "gpt-5.3-codex", "gemini-3.5-flash",
@@ -225,7 +231,7 @@ INTL_EXCLUSIVE = {
 }
 CN_EXCLUSIVE = {
     "deepseek-v4-pro", "glm-5.1", "glm-5v-turbo",
-    "kimi-k3-1", "kimi-k2.7", "minimax-m3",
+    "kimi-k3-1", "kimi-k2.7", "minimax-m3", "minimax-m2.7", "minimax-m2.5",
     "hy3-x", "hy4-preview-dev", "hy4-preview-x",
 }
 def exclusive_realm(model_id):
