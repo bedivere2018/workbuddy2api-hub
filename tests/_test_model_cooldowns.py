@@ -564,14 +564,19 @@ class ModelCooldownTests(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_the_free_cap_scope_is_the_confirmed_model_lists(self):
-        """范围是用户确认过的口径：intl 三个免费模型，cn 两个（deepseek 收费）。"""
+        """范围是用户确认过的口径：intl 两个免费模型，cn 两个（deepseek 收费）。"""
         self.assertEqual(sorted(accounts.FREE_CAP_MODELS["intl"]),
-                         ["deepseek-v4.1-flash", "hy3", "hy4-preview-f"])
+                         ["deepseek-v4.1-flash", "hy4flash-free"])
         self.assertEqual(sorted(accounts.FREE_CAP_MODELS["cn"]), ["hy3", "hy4-preview-f"])
         self.assertTrue(accounts.is_free_cap_model("intl", "deepseek-v4.1-flash"))
+        self.assertTrue(accounts.is_free_cap_model("intl", "hy4flash-free"))
         self.assertTrue(accounts.is_free_cap_model("cn", "hy4-preview-f"))
         self.assertFalse(accounts.is_free_cap_model("cn", "deepseek-v4.1-flash"),
                          "国内版的 deepseek-v4.1-flash 是收费模型（x0.11）")
+        self.assertFalse(accounts.is_free_cap_model("intl", "hy4flash"),
+                         "hy4flash 是收费模型（x0.03）")
+        self.assertFalse(accounts.is_free_cap_model("intl", "hy4std"),
+                         "hy4std 是收费模型（x0.29）")
         self.assertFalse(accounts.is_free_cap_model("intl", "hy4-preview"),
                          "hy4-preview 是付费变体（x0.29）")
         self.assertFalse(accounts.is_free_cap_model("intl", "glm-5.3"))

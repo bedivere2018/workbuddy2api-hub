@@ -532,7 +532,8 @@ class CnCheckinTests(unittest.TestCase):
         acc.model_cooldowns["deepseek-v4.1-flash"] = time.time() + 600
         picked = acc.daily_chat_model()
         self.assertNotEqual(picked, "deepseek-v4.1-flash")
-        self.assertIn(picked, ["hy3", "hy4-preview-f", "hy4-preview", "glm-5.3-flash"])
+        self.assertIn(picked, ["hy4flash-free", "glm-5.3-flash", "hy4flash",
+                               "hy4std"])
 
 
 if __name__ == "__main__":

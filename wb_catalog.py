@@ -189,12 +189,12 @@ _JSON = r'''
     "vendor": "e"
   },
   {
-    "id": "hy4-preview-f",
-    "name": "Hy4 preview",
-    "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
-    "descriptionZh": "混元思考模型，具有增强的推理能力",
-    "credits": "x0.00",
-    "maxInputTokens": 1000000,
+    "id": "hy4std",
+    "name": "Hy4",
+    "descriptionEn": "Tencent's latest model for agentic and multimodal tasks",
+    "descriptionZh": "最新旗舰模型，Agent与多模专长",
+    "credits": "x0.29",
+    "maxInputTokens": 960000,
     "maxOutputTokens": 64000,
     "maxAllowedSize": 1000000,
     "supportsImages": true,
@@ -209,12 +209,17 @@ _JSON = r'''
       "supportedEfforts": [
         "high"
       ]
+    },
+    "relatedModels": {
+      "lite": "hy4std",
+      "reasoning": "hy4std"
     },
     "contextWindow": {
       "defaultLength": 300000,
       "supportedLengths": [
         300000,
-        1000000
+        600000,
+        960000
       ]
     },
     "temperature": 0.9,
@@ -222,12 +227,12 @@ _JSON = r'''
     "vendor": "j"
   },
   {
-    "id": "hy4-preview",
-    "name": "Hy4 preview",
-    "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
-    "descriptionZh": "混元思考模型，具有增强的推理能力",
-    "credits": "x0.29",
-    "maxInputTokens": 1000000,
+    "id": "hy4flash",
+    "name": "Hy4 flash",
+    "descriptionEn": "Fast, lightweight Hy4 for everyday tasks",
+    "descriptionZh": "更轻量、更高效的日常主力模型。适合日常办公等高频、规模化场景",
+    "credits": "x0.03",
+    "maxInputTokens": 960000,
     "maxOutputTokens": 64000,
     "maxAllowedSize": 1000000,
     "supportsImages": true,
@@ -243,11 +248,16 @@ _JSON = r'''
         "high"
       ]
     },
+    "relatedModels": {
+      "lite": "hy4flash",
+      "reasoning": "hy4flash"
+    },
     "contextWindow": {
-      "defaultLength": 200000,
+      "defaultLength": 300000,
       "supportedLengths": [
-        200000,
-        1000000
+        300000,
+        600000,
+        960000
       ]
     },
     "temperature": 0.9,
@@ -255,14 +265,14 @@ _JSON = r'''
     "vendor": "j"
   },
   {
-    "id": "hy3",
-    "name": "Hy3",
-    "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
-    "descriptionZh": "混元思考模型，具有增强的推理能力",
+    "id": "hy4flash-free",
+    "name": "Hy4 flash",
+    "descriptionEn": "Fast, lightweight Hy4 for everyday tasks",
+    "descriptionZh": "更轻量、更高效的日常主力模型。适合日常办公等高频、规模化场景",
     "credits": "x0.00",
-    "maxInputTokens": 192000,
+    "maxInputTokens": 960000,
     "maxOutputTokens": 64000,
-    "maxAllowedSize": 192000,
+    "maxAllowedSize": 1000000,
     "supportsImages": true,
     "supportsToolCall": true,
     "supportsReasoning": true,
@@ -273,20 +283,24 @@ _JSON = r'''
       "defaultEffort": "high",
       "summary": "auto",
       "supportedEfforts": [
-        "low",
         "high"
       ]
     },
     "relatedModels": {
-      "lite": "hy3",
-      "reasoning": "hy3"
+      "lite": "hy4flash-free",
+      "reasoning": "hy4flash-free"
+    },
+    "contextWindow": {
+      "defaultLength": 300000,
+      "supportedLengths": [
+        300000,
+        600000,
+        960000
+      ]
     },
     "temperature": 0.9,
     "top_p": 1,
-    "vendor": "j",
-    "tags": [
-      "craft"
-    ]
+    "vendor": "j"
   },
   {
     "id": "gpt-5.6-sol",

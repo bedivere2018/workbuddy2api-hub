@@ -37,28 +37,32 @@ class FallbackCombinationTests(unittest.TestCase):
 
     def test_configured_combination_is_sorted_by_credits(self):
         wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, ["gpt-6-astra", "glm-5.3-flash", "hy3"])
+            ACCOUNTS, ["gpt-6-astra", "glm-5.3-flash", "hy4flash-free"])
         models = self.account().web_fallback_models()
         self.assertEqual(models[-1], "gpt-6-astra")
-        self.assertLess(models.index("hy3"), models.index("gpt-6-astra"))
+        self.assertLess(models.index("hy4flash-free"), models.index("gpt-6-astra"))
         self.assertLess(models.index("glm-5.3-flash"),
                         models.index("gpt-6-astra"))
 
     def test_empty_combination_uses_preferred_plus_free_models(self):
         models = self.account().web_fallback_models()
         self.assertEqual(models[0], wb_accounts.DAILY_CHAT_MODEL)
-        for free in ("hy3", "hy4-preview-f", "hy4-preview", "glm-5.3-flash"):
+        for free in ("hy4flash-free", "hy4flash", "hy4std", "glm-5.3-flash"):
             self.assertIn(free, models)
+        # 2026-12 国际版下线的旧模型不再出现在默认组合里。
+        for gone in ("hy3", "hy4-preview-f", "hy4-preview"):
+            self.assertNotIn(gone, models)
 
     def test_preferred_model_wins_ties(self):
-        wb_settings.set_daily_chat_model(ACCOUNTS, "hy3")
+        # 两个 x0.00 的免费模型同档：操作员选中的那个排第一。
+        wb_settings.set_daily_chat_model(ACCOUNTS, "hy4flash-free")
         wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, ["glm-5.3-flash", "hy3"])
-        self.assertEqual(self.account().web_fallback_models()[0], "hy3")
+            ACCOUNTS, ["deepseek-v4.1-flash", "hy4flash-free"])
+        self.assertEqual(self.account().web_fallback_models()[0], "hy4flash-free")
 
     def test_unknown_models_sort_last(self):
         wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, ["no-such-model", "hy3"])
+            ACCOUNTS, ["no-such-model", "hy4flash-free"])
         self.assertEqual(self.account().web_fallback_models()[-1], "no-such-model")
 
     def test_cn_account_uses_cn_free_models(self):
@@ -71,7 +75,7 @@ class FallbackRunTests(unittest.TestCase):
     def setUp(self):
         wb_settings.set_daily_chat_web_fallback(ACCOUNTS, True)
         wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, ["hy3", "glm-5.3-flash"])
+            ACCOUNTS, ["hy4flash-free", "glm-5.3-flash"])
         wb_settings.set_daily_chat_web_retry(ACCOUNTS, True)
         wb_settings.set_daily_chat_web_attempts(ACCOUNTS, 3)
         self.acc = wb_accounts.Account(
@@ -95,16 +99,16 @@ class FallbackRunTests(unittest.TestCase):
             {"ok": True, "chunks": 1, "elapsed_ms": 5},
         ])
         self.assertTrue(res["ok"])
-        self.assertEqual(calls, ["hy3", "glm-5.3-flash"])
+        self.assertEqual(calls, ["hy4flash-free", "glm-5.3-flash"])
         self.assertEqual(res["model"], "glm-5.3-flash")
-        self.assertEqual(res["models_tried"], ["hy3", "glm-5.3-flash"])
+        self.assertEqual(res["models_tried"], ["hy4flash-free", "glm-5.3-flash"])
 
     def test_business_rejection_stops_immediately(self):
         res, calls = self.run_with([
             {"ok": False, "error": "code=1001", "retryable": False},
         ])
         self.assertFalse(res["ok"])
-        self.assertEqual(calls, ["hy3"])
+        self.assertEqual(calls, ["hy4flash-free"])
 
     def test_every_candidate_is_tried_at_least_once(self):
         wb_settings.set_daily_chat_web_attempts(ACCOUNTS, 1)
@@ -113,7 +117,7 @@ class FallbackRunTests(unittest.TestCase):
             {"ok": False, "error": "working", "retryable": True},
         ])
         self.assertFalse(res["ok"])
-        self.assertEqual(calls, ["hy3", "glm-5.3-flash"])
+        self.assertEqual(calls, ["hy4flash-free", "glm-5.3-flash"])
 
     def test_extra_attempts_wrap_around_the_combination(self):
         res, calls = self.run_with([
@@ -122,7 +126,7 @@ class FallbackRunTests(unittest.TestCase):
             {"ok": True, "chunks": 1, "elapsed_ms": 5},
         ])
         self.assertTrue(res["ok"])
-        self.assertEqual(calls, ["hy3", "glm-5.3-flash", "hy3"])
+        self.assertEqual(calls, ["hy4flash-free", "glm-5.3-flash", "hy4flash-free"])
 
     def test_switch_off_keeps_retrying_the_same_model(self):
         wb_settings.set_daily_chat_web_fallback(ACCOUNTS, False)
@@ -137,15 +141,15 @@ class FallbackRunTests(unittest.TestCase):
 class FallbackSettingTests(unittest.TestCase):
     def test_setting_round_trip(self):
         stored = wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, "hy3, glm-5.3-flash，hy3")
-        self.assertEqual(stored, ["hy3", "glm-5.3-flash"])
+            ACCOUNTS, "hy4flash-free, glm-5.3-flash，hy4flash-free")
+        self.assertEqual(stored, ["hy4flash-free", "glm-5.3-flash"])
         self.assertEqual(
             wb_settings.daily_chat_web_fallback_models(ACCOUNTS),
-            ["hy3", "glm-5.3-flash"])
+            ["hy4flash-free", "glm-5.3-flash"])
 
     def test_combination_is_bounded_and_cleaned(self):
         stored = wb_settings.set_daily_chat_web_fallback_models(
-            ACCOUNTS, ["", "  ", "hy3", "x" * 200] + ["m%d" % i for i in range(30)])
+            ACCOUNTS, ["", "  ", "hy4flash-free", "x" * 200] + ["m%d" % i for i in range(30)])
         self.assertLessEqual(
             len(stored), wb_settings.DAILY_CHAT_WEB_FALLBACK_MAX_MODELS)
         self.assertNotIn("", stored)

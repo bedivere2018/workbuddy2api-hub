@@ -10673,8 +10673,9 @@ CN_UI_ORDER = [
     "deepseek-v4-pro",
 ]
 INTL_UI_ORDER = [
-    "hy4-preview-f",
-    "hy3",
+    "hy4flash-free",
+    "hy4flash",
+    "hy4std",
     "deepseek-v4.1-flash",
     "gpt-6-astra",
     "gpt-5.6-sol",
@@ -22168,7 +22169,7 @@ class Handler(BaseHTTPRequestHandler):
         session_key = extract_session_key(self.headers, payload)
         fp = prompt_fingerprint(forwarded.get("messages"))
         want_stream = bool(payload.get("stream"))
-        model = payload.get("model") or "hy4-preview"
+        model = payload.get("model") or wb_accounts.DAILY_CHAT_MODEL
         t_start = time.time()
         try:
             explicit_realm = self._request_realm()

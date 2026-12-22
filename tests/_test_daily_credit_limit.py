@@ -297,8 +297,10 @@ class FreeModelViewTests(unittest.TestCase):
         # there - the same id, two answers.
         self.assertIn("deepseek-v4.1-flash", view["intl"])
         self.assertNotIn("deepseek-v4.1-flash", view["cn"])
-        self.assertIn("hy4-preview-f", view["intl"])
+        self.assertIn("hy4flash-free", view["intl"])
+        self.assertNotIn("hy4flash-free", view["cn"])
         self.assertIn("hy4-preview-f", view["cn"])
+        self.assertNotIn("hy4-preview-f", view["intl"])
         # A paid id is in neither table.
         self.assertNotIn("gpt-6-astra", view["intl"])
         self.assertTrue(P.credits_is_free("x0.00"))

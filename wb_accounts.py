@@ -49,9 +49,16 @@ DAILY_CHAT_MODEL = "deepseek-v4.1-flash"
 DAILY_CHAT_WEB_PROMPT = "Hi"
 #: 回退组合在没配置时的候选：账号首选模型之外，再带上各区域的免费模型。
 #: 实际顺序按目录倍率排序（免费 → 低积分 → 高积分），见 _model_credit_rank。
-DAILY_CHAT_WEB_FREE_FALLBACK_INTL = ("hy3", "hy4-preview-f", "hy4-preview",
+#: 2026-12 国际版上游下线 hy3 / hy4-preview-f / hy4-preview（HTTP 400，code
+#: 11102 "model [...] service info not found"），改列当前目录里的 hy4 系列：
+#: hy4flash-free（x0.00）/ hy4flash（x0.03）/ hy4std（x0.29）。
+DAILY_CHAT_WEB_FREE_FALLBACK_INTL = ("hy4flash-free", "hy4flash", "hy4std",
                                      "glm-5.3-flash")
 DAILY_CHAT_WEB_FREE_FALLBACK_CN = ("hy3", "hy4-preview-f", "hy4-preview")
+#: 上游说「这个模型不存在」（HTTP 400/404 + code 11102）时给该模型的运行时冷却。
+#: 上游下线模型不会发通知；记一段冷却让 daily_chat_model() 下次直接跳过，避免
+#: 每一轮都拿同一个已下线的 id 去撞 400。
+MODEL_MISSING_COOLDOWN = 6 * 3600
 #: 网页通道一轮最多等多久（秒）。实测一次「Hi」十几秒就跑完，留足余量。
 #: 没配 settings 的账号（如单测里手工构造的）用它兜底。
 WEB_TURN_TIMEOUT = int(os.environ.get("WB_WEB_TURN_TIMEOUT") or "120")
@@ -588,7 +595,9 @@ REALM_MARKERS = {"cn": CN_REALM_MARKERS, "intl": INTL_REALM_MARKERS}
 #: 不在这套 24h 窗口配额里。键与 Account.realm 的取值一致（intl / cn），
 #: 国内版的 deepseek-v4.1-flash 是收费模型（x0.11），不在名单内。
 FREE_CAP_MODELS = {
-    "intl": frozenset({"hy4-preview-f", "hy3", "deepseek-v4.1-flash"}),
+    # 2026-12 国际版目录：免费的只有 deepseek-v4.1-flash 与 hy4flash-free
+    # （hy4flash x0.03 / hy4std x0.29 是收费模型，不参与限额联动）。
+    "intl": frozenset({"hy4flash-free", "deepseek-v4.1-flash"}),
     "cn": frozenset({"hy4-preview-f", "hy3"}),
 }
 
@@ -614,6 +623,39 @@ def normalise_disabled_models(raw):
         seen.add(m)
         out.append(m)
     return out
+
+
+def model_missing_in_detail(status, detail):
+    """上游回执是否在说「这个模型不存在」（HTTP 400/404 + code 11102）。
+
+    2026-12 国际版下线 hy3 / hy4-preview-f / hy4-preview 后，上游对它们回
+    HTTP 400 `{"code":11102,"msg":"model [hy3] service info not found"}`。
+    这类错误不是账号或网络故障，而是模型 id 本身已不存在：调用方据此换下一个
+    候选模型，并把该 id 挂一段运行时冷却，避免每天/每轮都撞同一个 400。
+    """
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        return False
+    if code not in (400, 404):
+        return False
+    text = str(detail or "")
+    if not text:
+        return False
+    try:
+        payload = json.loads(text)
+    except Exception:
+        payload = None
+    if isinstance(payload, dict):
+        try:
+            if int(payload.get("code")) == 11102:
+                return True
+        except (TypeError, ValueError):
+            pass
+        msg = str(payload.get("msg") or "")
+    else:
+        msg = text
+    return "service info not found" in msg.lower()
 
 
 def is_free_cap_model(realm, model):
@@ -1578,6 +1620,22 @@ class Account(object):
             self.model_cooldowns[model] = max(self.model_cooldowns.get(model, 0.0), reset)
         return True
 
+    def note_model_missing(self, model, now=None):
+        """上游说这个模型不存在（11102）：挂一段运行时冷却，后续直接跳过。
+
+        运行时态（与其它 model_cooldowns 一样重启即清零）：模型是否被下线会
+        随上游目录变化，重启后重新按目录/上游反馈判断即可，不写进凭证档。
+        """
+        if not model:
+            return False
+        now = time.time() if now is None else now
+        until = now + MODEL_MISSING_COOLDOWN
+        with self._throttle_lock:
+            if self.model_cooldowns.get(model, 0.0) < until:
+                self.model_cooldowns[model] = until
+                self.model_cooldowns_at[model] = now
+        return True
+
     def cap_until(self, model, now=None):
         """这个模型处于「上游判定额度用满」状态的截止时刻；不在其中返回 0。"""
         entry = self.model_caps.get(model)
@@ -2063,9 +2121,12 @@ class Account(object):
             if picked:
                 candidates.append(picked)
         candidates.append(DAILY_CHAT_MODEL)
-        # Add fallback free models for the account's realm if preferred model is cooling down
+        # Add fallback models for the account's realm if the preferred model is
+        # cooling down. 2026-12: intl retired hy3 / hy4-preview-f / hy4-preview
+        # (11102 service info not found); hy4flash-free is the current free one.
         if self.realm == "intl":
-            candidates.extend(["hy3", "hy4-preview-f", "hy4-preview", "glm-5.3-flash"])
+            candidates.extend(["hy4flash-free", "glm-5.3-flash", "hy4flash",
+                               "hy4std"])
         else:
             candidates.extend(["hy3", "hy4-preview-f", "hy4-preview"])
 
@@ -2631,25 +2692,33 @@ class Account(object):
         return {"ok": False, "state": "failed", "code": code, "msg": msg,
                 "credit": None, "data": data}
 
-    def _daily_chat_upstream(self, web=None):
-        """每日活跃对话的实际流程；返回形状见 daily_chat。
+    def _daily_chat_desktop_models(self):
+        """桌面腿的模型候选：首选模型在前，后面跟上本区回退列表。
 
-        2026-12 起先领国际版每日签到积分（`/v2/billing/meter/daily-checkin`），
-        再走桌面轻量对话与网页通道（旧活跃体系保留作兼容）。签到已确认
-        （claimed / already）时整次算成功；签到不可用（unknown / inactive）时
-        回落到旧口径（桌面腿 + 网页腿），不改变既有行为。
+        桌面腿原先只试 daily_chat_model() 选出的一个模型；当它选中了上游已
+        下线的模型（如 hy3 → HTTP 400 code 11102）时整条桌面腿直接失败。现在
+        按候选顺序试，只有「模型不存在」才换下一个。
+        """
+        models = []
+        preferred = self.daily_chat_model()
+        if preferred:
+            models.append(preferred)
+        extra = (DAILY_CHAT_WEB_FREE_FALLBACK_CN if self.realm == "cn"
+                 else DAILY_CHAT_WEB_FREE_FALLBACK_INTL)
+        for mid in extra:
+            if mid and mid not in models:
+                models.append(mid)
+        return models
+
+    def _daily_chat_desktop_once(self, model):
+        """桌面轻量对话的一轮；返回 (ok, error, missing_model)。
+
+        missing_model 表示上游明确回了「这个模型不存在」（11102），调用方据此
+        冷却该模型并换下一个候选；其它失败（网络/5xx/业务错误）不换模型。
         """
         import wb_proxy
-        checkin = self.intl_checkin_claim()
-        checkin_outcome = checkin.get("state")
-        checkin_confirmed = bool(checkin.get("ok")) and checkin_outcome in (
-            "claimed", "already")
-        checkin_blocked = checkin_outcome == "failed"
-        desktop_ok = False
-        desktop_error = ""
         try:
             url = self.chat_base_url() + wb_proxy.CHAT_PATH
-            model = self.daily_chat_model()
             headers = self.headers("chat", model=model)
             body = {
                 "model": model,
@@ -2677,15 +2746,43 @@ class Account(object):
             req.wb_exact_headers = list(headers.items())
             with urlopen(req, timeout=20, proxy=self.proxy) as resp:
                 _ = resp.read()
-            desktop_ok = True
+            return True, "", False
         except urllib.error.HTTPError as exc:
             try:
                 err = exc.read().decode("utf-8", "replace")
             except Exception:
                 err = str(exc)
-            desktop_error = f"HTTP {exc.code}: {err[:100]}"
+            return (False, f"HTTP {exc.code}: {err[:100]}",
+                    model_missing_in_detail(exc.code, err))
         except Exception as exc:
-            desktop_error = str(exc)
+            return False, str(exc), False
+
+    def _daily_chat_upstream(self, web=None):
+        """每日活跃对话的实际流程；返回形状见 daily_chat。
+
+        2026-12 起先领国际版每日签到积分（`/v2/billing/meter/daily-checkin`），
+        再走桌面轻量对话与网页通道（旧活跃体系保留作兼容）。签到已确认
+        （claimed / already）时整次算成功；签到不可用（unknown / inactive）时
+        回落到旧口径（桌面腿 + 网页腿），不改变既有行为。
+        """
+        checkin = self.intl_checkin_claim()
+        checkin_outcome = checkin.get("state")
+        checkin_confirmed = bool(checkin.get("ok")) and checkin_outcome in (
+            "claimed", "already")
+        checkin_blocked = checkin_outcome == "failed"
+        desktop_ok = False
+        desktop_error = ""
+        for candidate in self._daily_chat_desktop_models():
+            ok, error, missing = self._daily_chat_desktop_once(candidate)
+            if ok:
+                desktop_ok = True
+                desktop_error = ""
+                break
+            desktop_error = error
+            if missing:
+                self.note_model_missing(candidate)
+                continue
+            break
         if desktop_ok:
             try:
                 self.fetch_credits()

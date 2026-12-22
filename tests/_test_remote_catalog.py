@@ -45,7 +45,7 @@ def payload(ids, meta=None):
 
 INTL_IDS = [
     "default-model", "fast-model", "balanced-model", "primary-model",
-    "deep-model", "hy4-preview-f", "hy3", "deepseek-v4.1-flash",
+    "deep-model", "hy4std", "hy4flash", "hy4flash-free", "deepseek-v4.1-flash",
     "deepseek-v4.1-flash-sg", "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra",
     "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "grok-4.7", "gemini-3.5-flash",
     "glm-5.3-flash", "glm-5.3", "glm-5.2", "kimi-k3", "kimi-k2.6",
@@ -54,10 +54,10 @@ INTL_IDS = [
 INTL_META = {
     "deepseek-v4.1-flash": {"credits": "x0.00"},
     "deepseek-v4.1-flash-sg": {"credits": "x0.03"},
-    "hy4-preview-f": {"credits": "x0.00"},
-    "hy4-preview": {"credits": "x0.29"},
+    "hy4std": {"credits": "x0.29"},
+    "hy4flash": {"credits": "x0.03"},
+    "hy4flash-free": {"credits": "x0.00"},
     "grok-4.7": {"credits": "x1.90"},
-    "hy3": {"credits": "x0.00"},
     "glm-5.3": {"credits": "x0.79"},
 }
 
@@ -93,35 +93,35 @@ class RemoteCatalogTests(unittest.TestCase):
 
         The badge renders whatever /v1/models reports, so the question is where
         that value comes from. A model the endpoint still lists follows the
-        endpoint; a model it no longer lists - the cn free hy4-preview-f, pinned
-        by the curated table since #85 - keeps the bundled value, which by
-        definition cannot follow a price change until the endpoint lists it
-        again. Both halves, plus the model_entry() hop the panel reads.
+        endpoint; a model it no longer lists - a model pinned by the curated
+        table / bundled snapshot - keeps the bundled value, which by definition
+        cannot follow a price change until the endpoint lists it again. Both
+        halves, plus the model_entry() hop the panel reads.
         """
         # 1. The endpoint declares a new price for a curated model: it wins.
         meta = dict(INTL_META)
-        meta["hy4-preview-f"] = {"credits": "x0.29"}
+        meta["hy4flash-free"] = {"credits": "x0.29"}
         P.fetch_remote_product_config = (
             lambda realm: (INTL_IDS, meta) if realm == "intl" else None)
         entries = dict(P.fetch_models("intl"))
-        self.assertEqual(entries["hy4-preview-f"]["credits"], "x0.29")
+        self.assertEqual(entries["hy4flash-free"]["credits"], "x0.29")
         self.assertEqual(
-            P.model_entry("hy4-preview-f", entries["hy4-preview-f"])["credits"],
+            P.model_entry("hy4flash-free", entries["hy4flash-free"])["credits"],
             "x0.29")
 
         # 2. The endpoint stops listing it: the bundled value survives, and that
         #    is exactly what the panel then shows.
-        ids = [m for m in INTL_IDS if m != "hy4-preview-f"]
+        ids = [m for m in INTL_IDS if m != "hy4flash-free"]
         meta = dict(INTL_META)
-        meta.pop("hy4-preview-f", None)
+        meta.pop("hy4flash-free", None)
         P.fetch_remote_product_config = (
             lambda realm: (ids, meta) if realm == "intl" else None)
         P._models_cache["intl"] = {"at": 0.0, "data": None}
         entries = dict(P.fetch_models("intl"))
-        self.assertIn("hy4-preview-f", entries)
-        self.assertEqual(entries["hy4-preview-f"]["credits"], "x0.00")
+        self.assertIn("hy4flash-free", entries)
+        self.assertEqual(entries["hy4flash-free"]["credits"], "x0.00")
         self.assertEqual(
-            P.model_entry("hy4-preview-f", entries["hy4-preview-f"])["credits"],
+            P.model_entry("hy4flash-free", entries["hy4flash-free"])["credits"],
             "x0.00")
 
     def test_parse_keeps_order_and_metadata(self):
@@ -145,7 +145,7 @@ class RemoteCatalogTests(unittest.TestCase):
             "default-model", "fast-model", "balanced-model", "primary-model",
             "deep-model", "deepseek-v4.1-flash-sg")])
         self.assertIn("grok-4.7", curated)
-        self.assertIn("hy4-preview-f", curated)
+        self.assertIn("hy4flash-free", curated)
 
     def test_curate_prefers_the_free_sibling(self):
         ids = ["hy4-preview", "hy4-preview-f", "hy3", "hy3-x"]
@@ -166,10 +166,11 @@ class RemoteCatalogTests(unittest.TestCase):
             lambda realm: (INTL_IDS, INTL_META) if realm == "intl" else None)
         ids = [m for m, _ in P.fetch_models("intl")]
         self.assertEqual(ids, [
-            "hy4-preview-f", "hy3", "deepseek-v4.1-flash", "gpt-6-astra",
-            "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5",
-            "gpt-5.4", "grok-4.7", "gemini-3.5-flash", "glm-5.3-flash",
-            "glm-5.3", "glm-5.2", "kimi-k3", "kimi-k2.6", "kimi-k2.8-preview"])
+            "hy4flash-free", "hy4flash", "hy4std", "deepseek-v4.1-flash",
+            "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+            "gpt-5.5", "gpt-5.4", "grok-4.7", "gemini-3.5-flash",
+            "glm-5.3-flash", "glm-5.3", "glm-5.2", "kimi-k3", "kimi-k2.6",
+            "kimi-k2.8-preview"])
 
     def test_cn_keeps_the_pinned_free_variant(self):
         # 实时 meta 为准：上游已下线 hy4-preview-f 且 hy4-preview 为收费 (0.29x) 时，如实对外宣告 hy4-preview

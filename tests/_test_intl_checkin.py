@@ -21,6 +21,7 @@ import io
 import json
 import os
 import sys
+import time
 import unittest
 import urllib.error
 from unittest import mock
@@ -387,6 +388,78 @@ class DailyChatIntegrationTests(unittest.TestCase):
         self.assertTrue(res["ok"], res)
         self.assertEqual(res["checkin"]["state"], "inactive")
         self.assertIsNotNone(account.last_daily_chat)
+
+
+class ModelMissingTests(unittest.TestCase):
+    """2026-12 国际版下线 hy3 等模型后，桌面腿遇到 11102 要换候选模型并冷却。"""
+
+    def _desktop_script(self, failing_models, checkin_claimed=True):
+        """桩：桌面 chat 对 failing_models 回 11102，其余成功；签到走领奖成功。"""
+        seen = []
+
+        def fake_urlopen(req, **kwargs):
+            if req.full_url.endswith(STATUS_PATH):
+                return _status_ok(checked=False)
+            if req.full_url.endswith(CLAIM_PATH):
+                return _Resp({"code": 0, "msg": "OK",
+                              "data": {"daily_credit": 25}})
+            body = json.loads(req.data.decode("utf-8"))
+            model = body.get("model")
+            seen.append(model)
+            if model in failing_models:
+                raise _http_error(400, {
+                    "code": 11102,
+                    "msg": "model [%s] service info not found" % model,
+                })
+            return _Resp({})
+
+        return seen, fake_urlopen
+
+    def test_desktop_leg_switches_model_on_11102_and_cools_the_gone_one(self):
+        # 首选 deepseek-v4.1-flash 被 6004 撞线时，旧逻辑会选 hy3 并直接失败。
+        # 现在桌面腿按候选顺序试：hy3 回 11102 → 冷却 hy3 → 换下一个可用模型。
+        seen, fake = self._desktop_script(failing_models={"hy3"})
+        account = _account()
+        account.model_caps["deepseek-v4.1-flash"] = {
+            "at": time.time(), "reset": time.time() + 3600}
+        account.model_cooldowns["deepseek-v4.1-flash"] = time.time() + 3600
+        # 模拟旧版本留下的首选：强制候选从 hy3 开始（同旧版 daily_chat_model 行为）
+        with mock.patch.object(account, "daily_chat_model",
+                               return_value="hy3"), \
+                mock.patch.object(wb_accounts, "urlopen", fake), \
+                mock.patch.object(wb_accounts.Account, "fetch_credits",
+                                  lambda self: {"ok": True}), \
+                mock.patch.object(wb_accounts.wb_webagent, "run_turn",
+                                  lambda *a, **kw: {"ok": True,
+                                                    "status": "completed",
+                                                    "chunks": 1, "elapsed_ms": 5,
+                                                    "error": ""}):
+            res = account.daily_chat(web=False, trigger="manual")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(seen[0], "hy3")
+        self.assertGreater(len(seen), 1, "11102 后必须换下一个候选模型")
+        self.assertNotIn("hy3", seen[1:])
+        self.assertIn("hy3", account.model_cooldowns)
+        self.assertGreater(account.model_cooldowns["hy3"], time.time())
+        self.assertNotIn("desktop_error", res)
+
+    def test_11102_is_recognized_as_model_missing(self):
+        self.assertTrue(wb_accounts.model_missing_in_detail(
+            400, '{"code":11102,"msg":"model [hy3] service info not found"}'))
+        self.assertTrue(wb_accounts.model_missing_in_detail(
+            404, "service info not found"))
+        self.assertFalse(wb_accounts.model_missing_in_detail(
+            400, '{"code":1001,"msg":"already checked in"}'))
+        self.assertFalse(wb_accounts.model_missing_in_detail(
+            500, '{"code":11102,"msg":"model [hy3] service info not found"}'))
+        self.assertFalse(wb_accounts.model_missing_in_detail(400, ""))
+
+    def test_default_intl_candidates_no_longer_name_retired_hy_models(self):
+        account = _account()
+        self.assertNotIn("hy3", account._daily_chat_desktop_models())
+        self.assertNotIn("hy4-preview-f", account._daily_chat_desktop_models())
+        self.assertIn("hy4flash-free", account._daily_chat_desktop_models())
+        self.assertEqual(account.daily_chat_model(), wb_accounts.DAILY_CHAT_MODEL)
 
 
 if __name__ == "__main__":
