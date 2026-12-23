@@ -333,6 +333,10 @@ button.mini{padding:3px 9px;font-size:11px}
    单元格。原生 select 的直角白框在暖色表里显得突兀，这里补齐主题样式。 */
 .mini-select{background:var(--panel2);border:1px solid var(--line);border-radius:7px;
   padding:3px 6px;color:var(--fg);font:inherit;font-size:11px;font-variant-numeric:tabular-nums}
+/* 模型表工具条里的排序下拉：行内短控件，不能撑满一行（自绘下拉的 .cs-wrap
+   与触发器跟着收紧到同样的宽度）。 */
+#modelTableControls .cs-wrap{max-width:112px}
+#modelTableControls .cs-trigger{width:auto;max-width:112px;padding:4px 8px;font-size:12px}
 .slot-input{width:100%;background:var(--panel2);border:1px solid var(--line);
   border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit;font-size:13px}
 table.account-cards td[data-label="账号"]{padding-top:6px;padding-bottom:6px}
@@ -4148,19 +4152,24 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     <!-- 模型表筛选与排序：区域按 /v1/models 条目的 realms 过滤；排序方式决定表格
          的默认顺序（默认 = 免费 → 普通 → Pro Only，同类按消费倍率升序、同倍率
          按名称）。表头点击排序仍然可用，选择排序方式会清掉表头排序。 -->
-    <div id="modelTableControls" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px">
+    <div id="modelTableControls" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px">
       <span style="font-size:12px;color:var(--dim)">区域筛选:</span>
       <div style="display:inline-flex;gap:3px;background:var(--panel2);padding:3px;border-radius:8px;border:1px solid var(--line)">
         <button class="range-btn active" id="modelRealmFilterAll" onclick="setModelRealmFilter('all')">全部</button>
         <button class="range-btn" id="modelRealmFilterIntl" onclick="setModelRealmFilter('intl')">国际版</button>
         <button class="range-btn" id="modelRealmFilterCn" onclick="setModelRealmFilter('cn')">国内版</button>
       </div>
-      <span style="font-size:12px;color:var(--dim);margin-left:6px">排序:</span>
-      <select id="modelSortMode" class="mini-select" onchange="setModelSortMode(this.value)" title="默认排序：免费模型在前，普通模型其次，Pro Only 最后；同类按消费倍率升序，倍率相同按名称排序">
-        <option value="default">默认排序</option>
-        <option value="name">按名称</option>
-        <option value="rate">按消费倍率</option>
-      </select>
+      <!-- 「排序:」与下拉同组、不换行；select 外套一层普通 span，避免它作为
+           flex 直接子项被 blockify 后让自绘下拉误判成块级（.cs-block 宽 100%
+           会独占一行）。 -->
+      <span style="display:inline-flex;align-items:center;gap:6px;margin-left:4px;flex:0 0 auto">
+        <span style="font-size:12px;color:var(--dim)">排序:</span>
+        <span style="display:inline-block"><select id="modelSortMode" class="mini-select" style="width:auto;max-width:112px" onchange="setModelSortMode(this.value)" title="默认排序：免费模型在前，普通模型其次，Pro Only 最后；同类按消费倍率升序，倍率相同按名称排序">
+          <option value="default">默认排序</option>
+          <option value="name">按名称</option>
+          <option value="rate">按消费倍率</option>
+        </select></span>
+      </span>
     </div>
     <div style="overflow-x:auto">
       <table id="modelsTable" class="data-cards">
